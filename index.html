@@ -1,0 +1,3146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Juego de la Vida — Dos Equipos</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-border: #262c36;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --teamA: #2dd4bf;
+    --teamA-glow: rgba(45,212,191,0.55);
+    --teamB: #fb923c;
+    --teamB-glow: rgba(251,146,60,0.55);
+    --food: #fef08a;
+    --food-glow: rgba(254,240,138,0.6);
+    --grid-line: #1c222b;
+    --btn: #21262d;
+    --btn-hover: #2d333b;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--panel-border);
+    background: var(--panel);
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+
+  .scores {
+    display: flex;
+    gap: 10px;
+    font-size: 13px;
+    align-items: center;
+  }
+  .score-a { color: var(--teamA); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .score-b { color: var(--teamB); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .score-f { color: var(--food);  font-weight: 600; font-variant-numeric: tabular-nums; }
+  .score-sep { color: var(--text-dim); }
+  .gen-label { color: var(--text-dim); font-size: 12px; }
+  .strat-btn {
+    flex: 1;
+    font-size: 12px;
+    padding: 7px 6px;
+    background: var(--btn);
+    color: var(--text-dim);
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .strat-btn:hover { background: var(--btn-hover); }
+  .strat-btn.active {
+    background: var(--teamB);
+    color: #2a1200;
+    border-color: var(--teamB);
+    font-weight: 600;
+  }
+  .points-row { margin-top: 4px; font-size: 13px; }
+  .points-row .score-a, .points-row .score-b { font-size: 15px; }
+  .pts-label { color: var(--text-dim); font-size: 12px; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+
+  button, select {
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--btn);
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover, select:hover { background: var(--btn-hover); }
+  button:active { transform: translateY(1px); }
+
+  button.primary {
+    background: #1a2e28;
+    color: var(--teamA);
+    border-color: var(--teamA);
+    font-weight: 600;
+    min-width: 90px;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+
+  .team-toggle {
+    display: flex;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--panel-border);
+  }
+  .team-toggle button {
+    border-radius: 0;
+    border: none;
+    padding: 6px 12px;
+    font-weight: 600;
+    font-size: 13px;
+    opacity: 0.4;
+    transition: opacity 0.15s, background 0.15s;
+  }
+  .team-toggle button.active { opacity: 1; }
+  .btn-team-a { color: #04201c; background: var(--teamA) !important; }
+  .btn-team-b { color: #2a1200; background: var(--teamB) !important; }
+  .btn-team-erase { background: #2a2a2a !important; color: var(--text-dim); font-weight: 400 !important; }
+
+  .speed {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .speed input[type=range] {
+    accent-color: var(--teamA);
+    width: 110px;
+    cursor: pointer;
+  }
+  .speed .val {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    min-width: 50px;
+  }
+
+  .divider { width: 1px; height: 22px; background: var(--panel-border); margin: 0 2px; }
+  .spacer  { flex: 1 1 auto; }
+
+  .canvas-wrap {
+    flex: 1 1 auto;
+    position: relative;
+    overflow: hidden;
+  }
+  #board {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(22,27,34,0.92);
+    border: 1px solid var(--panel-border);
+    color: var(--teamA);
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s;
+    white-space: nowrap;
+  }
+  .hint.show { opacity: 1; }
+
+  /* Overlay de victoria */
+  .win-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(13,17,23,0.82);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  .win-overlay.show { display: flex; }
+  .win-box {
+    background: var(--panel);
+    border: 2px solid var(--win-color, #2dd4bf);
+    border-radius: 18px;
+    padding: 40px 56px;
+    text-align: center;
+    box-shadow: 0 0 60px var(--win-glow, rgba(45,212,191,0.4));
+    animation: winpop 0.35s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  @keyframes winpop {
+    from { transform: scale(0.6); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+  .win-trophy { font-size: 52px; line-height: 1; margin-bottom: 12px; }
+  .win-title  {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--win-color, #2dd4bf);
+    text-shadow: 0 0 24px var(--win-glow, rgba(45,212,191,0.6));
+    margin-bottom: 6px;
+  }
+  .win-sub {
+    font-size: 14px;
+    color: var(--text-dim);
+    margin-bottom: 18px;
+  }
+  .win-box { max-height: 92vh; max-width: 94vw; overflow-y: auto; }
+  #dashboard { margin: 0 auto 22px; max-width: 660px; }
+  .dash-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  #dashChart {
+    width: 100%;
+    max-width: 640px;
+    height: auto;
+    background: #0d1117;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+  }
+  .dash-legend {
+    display: flex; flex-wrap: wrap; gap: 14px; justify-content: center;
+    margin-top: 10px; font-size: 12px; color: var(--text-dim);
+  }
+  .dash-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dash-swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+  .dash-swatch.dashed { height: 0; border-top: 2px dashed currentColor; background: none !important; }
+  .dash-axes { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
+  .win-restart {
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--win-color, #2dd4bf);
+    color: #06201c;
+    border: none;
+    border-radius: 9px;
+    padding: 10px 28px;
+    cursor: pointer;
+    transition: filter 0.15s;
+  }
+  .win-restart:hover { filter: brightness(1.12); }
+
+  /* Real-Time Split Dashboard Layout */
+  .main-layout {
+    display: flex;
+    flex-direction: row;
+    flex: 1 1 auto;
+    height: calc(100vh - 100px); /* header height is about 90-100px */
+    overflow: hidden;
+  }
+
+  .canvas-wrap {
+    flex: 1 1 50%;
+    width: 50%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .dashboard-panel {
+    flex: 1 1 50%;
+    width: 50%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    overflow-y: auto;
+    border-left: 1px solid var(--panel-border);
+    background: var(--panel);
+  }
+
+  .panel-section {
+    background: rgba(13, 17, 23, 0.4);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.2);
+  }
+
+  .panel-section h3 {
+    margin-top: 0;
+    margin-bottom: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .team-cards-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .team-card {
+    border-radius: 10px;
+    padding: 12px;
+    border: 1px solid transparent;
+  }
+
+  .team-card-green {
+    border-color: rgba(45, 212, 191, 0.25);
+    background: rgba(45, 212, 191, 0.03);
+    box-shadow: 0 0 15px rgba(45, 212, 191, 0.02);
+  }
+
+  .team-card-orange {
+    border-color: rgba(251, 146, 60, 0.25);
+    background: rgba(251, 146, 60, 0.03);
+    box-shadow: 0 0 15px rgba(251, 146, 60, 0.02);
+  }
+
+  .team-card-header {
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 4px;
+  }
+
+  .team-card-green .team-card-header { color: var(--teamA); }
+  .team-card-orange .team-card-header { color: var(--teamB); }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .metric-row:last-child {
+    margin-bottom: 0;
+  }
+
+  .metric-label {
+    color: var(--text-dim);
+  }
+
+  .metric-val {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .team-card-green .metric-val { color: #ccfffa; }
+  .team-card-orange .metric-val { color: #ffe6d5; }
+
+  .gemini-log-entry {
+    padding: 4px 6px;
+    border-left: 2px solid var(--panel-border);
+    margin-bottom: 6px;
+    line-height: 1.4;
+    color: var(--text-dim);
+  }
+  .gemini-log-entry.info  { border-left-color: #2dd4bf; color: var(--teamA); }
+  .gemini-log-entry.move  { border-left-color: #fb923c; color: #fb923c; }
+  .gemini-log-entry.strat { border-left-color: #c084fc; color: #c084fc; }
+  .gemini-log-entry.error { border-left-color: #ef4444; color: #ef4444; }
+
+  /* Strategy badge */
+  .strat-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    transition: background 0.3s, color 0.3s, transform 0.2s;
+  }
+  .strat-badge-green  { background: rgba(45,212,191,0.15); color: var(--teamA); border: 1px solid rgba(45,212,191,0.3); }
+  .strat-badge-orange { background: rgba(251,146,60,0.15);  color: var(--teamB); border: 1px solid rgba(251,146,60,0.3); }
+
+  .strat-badge.strat-defensive-g  { background: rgba(99,102,241,0.2);  color: #a5b4fc; border-color: rgba(99,102,241,0.4); }
+  .strat-badge.strat-aggressive-g { background: rgba(239,68,68,0.15);  color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  .strat-badge.strat-balanced-g   { background: rgba(45,212,191,0.15); color: var(--teamA); border-color: rgba(45,212,191,0.3); }
+  .strat-badge.strat-defensive-o  { background: rgba(99,102,241,0.2);  color: #a5b4fc; border-color: rgba(99,102,241,0.4); }
+  .strat-badge.strat-aggressive-o { background: rgba(239,68,68,0.15);  color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  .strat-badge.strat-balanced-o   { background: rgba(251,146,60,0.15); color: var(--teamB); border-color: rgba(251,146,60,0.3); }
+
+  @keyframes stratFlash {
+    0%   { transform: scale(1); }
+    25%  { transform: scale(1.18); filter: brightness(1.5); }
+    60%  { transform: scale(0.97); filter: brightness(1.1); }
+    100% { transform: scale(1);   filter: brightness(1); }
+  }
+  .strat-badge.flash {
+    animation: stratFlash 0.55s ease-out;
+  }
+
+  /* Mobile/Tablet responsive layout */
+  @media (max-width: 900px) {
+    .main-layout {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .canvas-wrap {
+      flex: 0 0 45vh;
+      width: 100%;
+    }
+    .dashboard-panel {
+      flex: 1 1 auto;
+      width: 100%;
+      height: auto;
+      border-left: none;
+      border-top: 1px solid var(--panel-border);
+      overflow-y: visible;
+    }
+  }
+
+  /* Pop-up flotante cuando un cluster come comida */
+  .eat-popup {
+    position: absolute;
+    font-size: 18px;
+    font-weight: 700;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(0px);
+    transition: none;
+    text-shadow: 0 0 8px currentColor;
+  }
+  .eat-popup.fire {
+    animation: eatpop 0.9s ease-out forwards;
+  }
+  @keyframes eatpop {
+    0%   { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-38px); }
+  }
+
+  .legend {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.8;
+    text-align: right;
+    pointer-events: none;
+    background: rgba(13,17,23,0.8);
+    padding: 7px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--panel-border);
+  }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .dot-a { background: var(--teamA); }
+  .dot-b { background: var(--teamB); }
+  .dot-f { background: var(--food); }
+
+  @media (max-width: 600px) {
+    .speed input[type=range] { width: 80px; }
+    button, select { padding: 7px 9px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title-row">
+      <h1>⚔️ RTS de Capitanes — Fase 3</h1>
+      <div class="scores">
+        <span title="Unidades">🛡️</span>
+        <span class="dot dot-a"></span><span class="score-a" id="popA">0</span>
+        <span class="score-sep">vs</span>
+        <span class="dot dot-b"></span><span class="score-b" id="popB">0</span>
+        <span class="score-sep">·</span>
+        <span class="dot dot-f"></span><span class="score-f" id="foodCount">0</span>
+        <span class="score-sep">·</span>
+        <span class="gen-label">Gen <span id="genCounter" style="color:var(--text);font-variant-numeric:tabular-nums;">0</span></span>
+      </div>
+      <div class="scores points-row">
+        <span class="pts-label">💰 Recursos:</span>
+        <span class="dot dot-a"></span><span class="score-a" id="scoreA">0</span>
+        <span class="score-sep">vs</span>
+        <span class="dot dot-b"></span><span class="score-b" id="scoreB">0</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="playBtn">▶ Play</button>
+      <button id="stepBtn">⏭ Step</button>
+      <button id="clearBtn">🗑 Clear</button>
+      <button id="randomBtn">🎲 Random</button>
+
+      <div class="divider"></div>
+
+      <div class="team-toggle" title="Equipo a pintar (1 / 2 / 0)">
+        <button class="btn-team-a active" id="btnTeamA">● Verde</button>
+        <button class="btn-team-b"        id="btnTeamB">● Naranja</button>
+        <button class="btn-team-erase"    id="btnErase">✕ Borrar</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="speed">
+        <span>Vel.</span>
+        <input type="range" id="speed" min="1" max="60" value="10">
+        <span class="val"><span id="speedVal">10</span> g/s</span>
+      </div>
+
+      <div class="spacer"></div>
+
+      <select id="patternSelect" title="Colocar patrón (equipo activo)">
+        <option value="">＋ Patrón…</option>
+        <option value="glider">Glider</option>
+        <option value="lwss">LWSS</option>
+        <option value="mwss">MWSS</option>
+        <option value="hwss">HWSS</option>
+        <option value="blinker">Blinker</option>
+        <option value="pulsar">Pulsar</option>
+        <option value="gun">Glider Gun</option>
+      </select>
+
+      <button id="greenRlBtn" title="Configurar RL del Capitán Verde">🟢 RL Verde</button>
+      <button id="rlBtn" title="Configurar RL del Capitán Naranja">🟠 RL Naranja</button>
+
+      <div class="divider"></div>
+
+      <button id="analyseBtn" title="Analizar partidas y aprendizaje RL (requiere el Capitán Verde en puerto 5001)" style="background:#1e293b;border:1px solid #334155;color:#94a3b8;">📊 Analizar</button>
+    </div>
+  </header>
+
+  <!-- Green RL Configuration Modal -->
+  <div id="greenRlModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;z-index:100;">
+    <div style="background:var(--panel);border:2px solid var(--teamA);border-radius:14px;padding:24px;max-width:440px;box-shadow:0 0 40px rgba(45,212,191,0.3);">
+      <h2 style="color:var(--teamA);margin-top:0;font-size:18px;">🟢 RL Brain — Capitán Verde</h2>
+      <p style="color:var(--text-dim);font-size:13px;margin:8px 0;">Agente de Reinforcement Learning local. El capitán verde <strong>elige su estrategia automáticamente</strong> (defensiva/agresiva) según el estado del tablero.</p>
+
+      <label style="display:block;margin-bottom:14px;font-size:13px;">
+        <input type="text" id="greenRlServerUrl" placeholder="URL del servidor RL Verde (ej: http://127.0.0.1:5001)" style="width:100%;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;">
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:4px;">Ejecuta <code>python green_captain_rl_agent.py</code> (puerto 5001).</span>
+      </label>
+
+      <label style="display:block;margin-bottom:10px;font-size:13px;">
+        <span style="color:var(--text-dim);font-size:12px;display:block;margin-bottom:4px;">🧠 Cerebro del capitán:</span>
+        <select id="greenAlgo" style="width:100%;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-size:12px;box-sizing:border-box;">
+          <optgroup label="Fase 1 · offline (RL local)">
+            <option value="qlearning">Q-Learning (off-policy)</option>
+            <option value="sarsa">SARSA (on-policy)</option>
+            <option value="expected_sarsa">Expected SARSA</option>
+          </optgroup>
+          <optgroup label="Fase 2 · online (LLM vía API)">
+            <option value="anthropic">🌐 Anthropic (Claude)</option>
+            <option value="gemini">🌐 Google Gemini</option>
+          </optgroup>
+        </select>
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:4px;">Mezcla libre: RL vs RL, RL vs API o API vs API.</span>
+      </label>
+      <div id="greenApiConfig" style="display:none;margin-bottom:14px;padding:10px;border:1px dashed var(--panel-border);border-radius:8px;">
+        <input type="password" id="greenApiKey" placeholder="API key (se queda en tu servidor local)" style="width:100%;padding:7px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;margin-bottom:6px;">
+        <input type="text" id="greenApiModel" placeholder="Modelo (opcional, ej: claude-haiku-4-5-20251001)" style="width:100%;padding:7px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;">
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:5px;">El LLM recibe un estado compacto (token-efficient) y devuelve un plan de 10 movimientos.</span>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:16px;cursor:pointer;">
+        <input type="checkbox" id="useGreenRl" style="cursor:pointer;"> Activar RL Verde (plan cada 100 gen · mueve cada 10)
+      </label>
+
+      <div style="display:flex;gap:8px;">
+        <button id="greenRlSaveBtn" style="flex:1;background:var(--teamA);color:#04201c;font-weight:600;border:none;border-radius:7px;padding:9px;cursor:pointer;">Guardar</button>
+        <button id="greenRlCloseBtn" style="flex:1;background:var(--btn);color:var(--text);border:1px solid var(--panel-border);border-radius:7px;padding:9px;cursor:pointer;">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RL Configuration Modal -->
+  <div id="rlModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;z-index:100;">
+    <div style="background:var(--panel);border:2px solid var(--teamB);border-radius:14px;padding:24px;max-width:420px;box-shadow:0 0 40px rgba(251,146,60,0.3);">
+      <h2 style="color:var(--teamB);margin-top:0;font-size:18px;">🟠 RL Brain — Capitán Naranja</h2>
+      <p style="color:var(--text-dim);font-size:13px;margin:8px 0;">Agente de RL local. <strong>Tú eliges la estrategia</strong> y el agente la ejecuta y aprende con ella.</p>
+
+      <label style="display:block;margin-bottom:14px;font-size:13px;">
+        <input type="text" id="rlServerUrl" placeholder="URL del servidor RL (ej: http://127.0.0.1:5000)" style="width:100%;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;">
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:4px;">Ejecuta <code>python orange_captain_rl_agent.py</code> (puerto 5000).</span>
+      </label>
+
+      <div style="margin-bottom:16px;">
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Estrategia del capitán naranja:</div>
+        <div id="orangeStrategyToggle" style="display:flex;gap:6px;">
+          <button class="strat-btn" data-strat="defensive">🛡 Defensiva</button>
+          <button class="strat-btn active" data-strat="balanced">⚖ Equilibrada</button>
+          <button class="strat-btn" data-strat="aggressive">⚔ Agresiva</button>
+        </div>
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:5px;">Defensiva: reagrupar/crecer · Agresiva: atacar/destruir rival.</span>
+      </div>
+
+      <label style="display:block;margin-bottom:10px;font-size:13px;">
+        <span style="color:var(--text-dim);font-size:12px;display:block;margin-bottom:4px;">🧠 Cerebro del capitán:</span>
+        <select id="orangeAlgo" style="width:100%;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-size:12px;box-sizing:border-box;">
+          <optgroup label="Fase 1 · offline (RL local)">
+            <option value="sarsa">SARSA (on-policy)</option>
+            <option value="qlearning">Q-Learning (off-policy)</option>
+            <option value="expected_sarsa">Expected SARSA</option>
+          </optgroup>
+          <optgroup label="Fase 2 · online (LLM vía API)">
+            <option value="anthropic">🌐 Anthropic (Claude)</option>
+            <option value="gemini">🌐 Google Gemini</option>
+          </optgroup>
+        </select>
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:4px;">Por defecto distinto del verde para enfrentar dos cerebros.</span>
+      </label>
+      <div id="orangeApiConfig" style="display:none;margin-bottom:14px;padding:10px;border:1px dashed var(--panel-border);border-radius:8px;">
+        <input type="password" id="orangeApiKey" placeholder="API key (se queda en tu servidor local)" style="width:100%;padding:7px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;margin-bottom:6px;">
+        <input type="text" id="orangeApiModel" placeholder="Modelo (opcional, ej: gemini-2.0-flash)" style="width:100%;padding:7px;border:1px solid var(--panel-border);border-radius:6px;background:#0d1117;color:var(--text);font-family:monospace;font-size:12px;box-sizing:border-box;">
+        <span style="color:var(--text-dim);font-size:11px;display:block;margin-top:5px;">El LLM recibe un estado compacto (token-efficient) y devuelve un plan de 10 movimientos.</span>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:16px;cursor:pointer;">
+        <input type="checkbox" id="useRl" style="cursor:pointer;"> Activar RL Naranja (plan cada 100 gen · mueve cada 10)
+      </label>
+
+      <div style="display:flex;gap:8px;">
+        <button id="rlSaveBtn" style="flex:1;background:var(--teamB);color:#2a1200;font-weight:600;border:none;border-radius:7px;padding:9px;cursor:pointer;">Guardar</button>
+        <button id="rlCloseBtn" style="flex:1;background:var(--btn);color:var(--text);border:1px solid var(--panel-border);border-radius:7px;padding:9px;cursor:pointer;">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analyser Modal -->
+  <div id="analyserModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);align-items:flex-start;justify-content:center;z-index:200;overflow-y:auto;padding:32px 16px;">
+    <div style="background:#0d1117;border:1px solid #334155;border-radius:16px;padding:28px 32px;max-width:760px;width:100%;box-shadow:0 0 60px rgba(0,0,0,0.8);position:relative;">
+
+      <!-- Header -->
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+        <h2 style="margin:0;font-size:18px;color:#e2e8f0;">📊 Análisis de Aprendizaje RL</h2>
+        <button id="analyserCloseBtn" style="background:none;border:none;color:#64748b;font-size:20px;cursor:pointer;line-height:1;padding:4px 8px;" title="Cerrar">✕</button>
+      </div>
+
+      <!-- Status / loading -->
+      <div id="analyserStatus" style="display:none;padding:12px 16px;border-radius:8px;font-size:13px;margin-bottom:16px;"></div>
+
+      <!-- Tabs -->
+      <div id="analyserTabs" style="display:none;border-bottom:1px solid #1e293b;margin-bottom:20px;gap:4px;display:flex;">
+        <button class="atab atab-active" data-tab="narrative" style="padding:8px 16px;border:none;background:none;color:#94a3b8;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;">🎓 Narrativa IA</button>
+        <button class="atab" data-tab="stats" style="padding:8px 16px;border:none;background:none;color:#94a3b8;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;">📈 Estadísticas</button>
+      </div>
+
+      <!-- Narrative panel -->
+      <div id="analyserPanelNarrative" style="display:none;">
+        <div id="analyserNarrativeText" style="font-size:14px;line-height:1.7;color:#cbd5e1;white-space:pre-wrap;"></div>
+      </div>
+
+      <!-- Stats panel -->
+      <div id="analyserPanelStats" style="display:none;">
+        <pre id="analyserStatsText" style="font-size:12px;line-height:1.6;color:#94a3b8;font-family:monospace;white-space:pre-wrap;margin:0;"></pre>
+      </div>
+
+      <!-- Empty state -->
+      <div id="analyserEmpty" style="text-align:center;padding:40px 20px;color:#475569;">
+        <div style="font-size:36px;margin-bottom:12px;">📊</div>
+        <div style="font-size:15px;font-weight:600;margin-bottom:8px;color:#64748b;">Sin datos aún</div>
+        <div style="font-size:13px;">Juega algunas partidas primero.<br>Los datos se guardan automáticamente en <code style="color:#94a3b8;">output/</code>.</div>
+      </div>
+
+      <!-- Footer -->
+      <div style="margin-top:24px;padding-top:16px;border-top:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <span id="analyserMeta" style="font-size:11px;color:#334155;"></span>
+        <div style="display:flex;gap:8px;">
+          <button id="analyserRefreshBtn" style="padding:8px 16px;border-radius:7px;border:1px solid #334155;background:#1e293b;color:#94a3b8;font-size:13px;cursor:pointer;">🔄 Actualizar</button>
+          <button id="analyserNoAiBtn" style="padding:8px 16px;border-radius:7px;border:1px solid #334155;background:#1e293b;color:#94a3b8;font-size:13px;cursor:pointer;" title="Sólo estadísticas, sin llamada a Gemini">⚡ Solo stats</button>
+        </div>
+      </div>
+
+      <!-- Setup hint (shown when server not running) -->
+      <div id="analyserSetupHint" style="display:none;margin-top:16px;padding:12px 14px;background:#0f172a;border:1px dashed #334155;border-radius:8px;font-size:12px;color:#64748b;line-height:1.6;">
+        El botón de análisis usa el Capitán Verde. Asegúrate de que esté corriendo:<br>
+        <code style="color:#94a3b8;">python green_captain_rl_agent.py</code><br>
+        Escucha en <code style="color:#94a3b8;">http://localhost:5001</code>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-layout">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="board"></canvas>
+      <div class="hint" id="hint">Haz click en el tablero para colocar el patrón</div>
+      
+      <!-- Overlay de victoria (se mantiene flotante sobre el canvas) -->
+      <div class="win-overlay" id="winOverlay">
+        <div class="win-box" id="winBox">
+          <div class="win-trophy" id="winTrophy">🏆</div>
+          <div class="win-title"  id="winTitle">¡Victoria!</div>
+          <div class="win-sub"    id="winSub">Gen 0</div>
+
+          <div id="dashboard">
+            <canvas id="dashChart" width="640" height="300"></canvas>
+          </div>
+
+          <button class="win-restart" id="winRestart">↺ Jugar de nuevo</button>
+        </div>
+      </div>
+      
+    </div>
+
+    <!-- Panel de control derecho (Dashboard, Métricas, Logs y Estadísticas) -->
+    <div class="dashboard-panel" id="dashboardPanel">
+      <!-- Sección de métricas -->
+      <div class="panel-section">
+        <h3>🦠 Estado de los equipos</h3>
+        <div class="team-cards-grid">
+          <!-- Card Verde -->
+          <div class="team-card team-card-green">
+            <div class="team-card-header">🟢 Capitán Verde</div>
+            <div class="metric-row" style="align-items:baseline; margin-bottom:8px;">
+              <span class="metric-label">Células vivas:</span>
+              <span class="metric-val" id="dashPopA" style="font-size:22px; font-weight:800;">0</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label">Fragmentación:</span>
+              <span class="metric-val" id="dashIsoA">0%</span>
+            </div>
+            <div style="margin-top:10px;">
+              <span class="strat-badge strat-badge-green" id="dashStratBadgeA">⚖ Equilibrada</span>
+            </div>
+          </div>
+          
+          <!-- Card Naranja -->
+          <div class="team-card team-card-orange">
+            <div class="team-card-header">🟠 Capitán Naranja</div>
+            <div class="metric-row" style="align-items:baseline; margin-bottom:8px;">
+              <span class="metric-label">Células vivas:</span>
+              <span class="metric-val" id="dashPopB" style="font-size:22px; font-weight:800;">0</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label">Fragmentación:</span>
+              <span class="metric-val" id="dashIsoB">0%</span>
+            </div>
+            <div style="margin-top:10px;">
+              <span class="strat-badge strat-badge-orange" id="dashStratBadgeB">⚖ Equilibrada</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sección de gráfico en tiempo real -->
+      <div class="panel-section" style="display:flex; flex-direction:column;">
+        <h3>📈 Historial y Evolución</h3>
+        <div style="position:relative; width:100%; aspect-ratio: 2/1; background:#0d1117; border-radius:10px; border: 1px solid var(--panel-border); overflow:hidden;">
+          <canvas id="realtimeChart" style="position:absolute; top:0; left:0; width:100%; height:100%;"></canvas>
+        </div>
+        <div class="dash-legend" style="margin-top: 10px; font-size: 11px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+          <span><span class="dash-swatch" style="background:#2dd4bf; display:inline-block; width:10px; height:3px; vertical-align:middle; margin-right:4px;"></span>Células 🟢</span>
+          <span><span class="dash-swatch" style="background:#fb923c; display:inline-block; width:10px; height:3px; vertical-align:middle; margin-right:4px;"></span>Células 🟠</span>
+          <span><span class="dash-swatch dashed" style="border-top:2px dashed #2dd4bf; display:inline-block; width:14px; vertical-align:middle; margin-right:4px;"></span>Puntos 🟢</span>
+          <span><span class="dash-swatch dashed" style="border-top:2px dashed #fb923c; display:inline-block; width:14px; vertical-align:middle; margin-right:4px;"></span>Puntos 🟠</span>
+        </div>
+      </div>
+
+      <!-- Sección de logs de agentes -->
+      <div class="panel-section" style="flex: 1 1 300px; display: flex; flex-direction: column; min-height: 220px; overflow: hidden;">
+        <h3>📜 Logs de Agentes RL</h3>
+        <div style="display:flex; gap:10px; flex:1; overflow:hidden;">
+          <!-- Log Verde -->
+          <div style="flex:1; display:flex; flex-direction:column; border: 1px solid rgba(45,212,191,0.3); border-radius:8px; padding:10px; background:rgba(13,17,23,0.5); overflow:hidden;">
+            <div style="font-weight:bold; font-size:11px; margin-bottom:6px; color:var(--teamA); border-bottom:1px solid rgba(45,212,191,0.1); padding-bottom:4px;">🟢 CAPITÁN VERDE</div>
+            <div id="dashGreenRlLogContent" style="flex:1; overflow-y:auto; font-family:monospace; font-size:10px; line-height:1.3; color:#ccfffa;"></div>
+          </div>
+          <!-- Log Naranja -->
+          <div style="flex:1; display:flex; flex-direction:column; border: 1px solid rgba(251,146,60,0.3); border-radius:8px; padding:10px; background:rgba(13,17,23,0.5); overflow:hidden;">
+            <div style="font-weight:bold; font-size:11px; margin-bottom:6px; color:var(--teamB); border-bottom:1px solid rgba(251,146,60,0.1); padding-bottom:4px;">🟠 CAPITÁN NARANJA</div>
+            <div id="dashRlLogContent" style="flex:1; overflow-y:auto; font-family:monospace; font-size:10px; line-height:1.3; color:#ffe6d5;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  const TARGET_CELL = 18;
+  const MIN_COLS = 10, MIN_ROWS = 8;
+  const DEAD = 0, TEAM_A = 1, TEAM_B = 2;
+  const FOOD_REGEN_EVERY = 60;   // generar comida nueva cada N generaciones (menos frecuente)
+  const FOOD_BLOCKS_INIT  = 4;   // bloques 2x2 al inicio
+  const FOOD_BLOCKS_REGEN = 2;   // bloques que se añaden al regenerar
+
+  const canvas   = document.getElementById("board");
+  const ctx      = canvas.getContext("2d");
+  const canvasWrap = document.getElementById("canvasWrap");
+
+  let cols = 0, rows = 0, cellSize = 0, dpr = 1;
+  let grid, nextGrid;           // Uint8Array: 0=muerta 1=verde 2=naranja
+  let food;                     // Uint8Array: 1=celda de comida (bloques 2x2)
+  let ageA, ageB, ageFood;      // Float32Array: alpha animado
+  let running = false;
+  let generation = 0;
+  let popA = 0, popB = 0, foodCells = 0;
+  let gps = 10;
+  let lastTick = 0;
+  let pendingPattern = null;
+  let activeTeam = TEAM_A;
+  let captainA = null, captainB = null;  // {r,c} o null
+  let scoreA = 0, scoreB = 0;            // puntaje acumulado por equipo
+  let history = [];                      // [{gen, popA, popB, scoreA, scoreB}] para el dashboard
+  const KILL_POINTS = 10;                // puntos por celda rival eliminada por rodeo
+  const SURVIVAL_POINTS_PER_CELL = 0.02; // puntos/celda viva por generación (valor menor)
+  const GEN_LIMIT = 5000;                // condición de victoria: al llegar aquí gana el de mayor puntaje
+  const SCORE_LIMIT = 5000;              // condición de victoria: el primero en alcanzar este puntaje gana
+
+  // ===== FASE 3: RTS (estilo Age of Empires) — reemplaza al Juego de la Vida =====
+  const GAME_MODE = 'rts';
+  const U_NONE=0, U_INF=1, U_ARC=2, U_CAV=3, U_CAP=4, U_FARM=5;   // tipos de unidad (FARM = granja, estructura económica)
+  const UNIT_HP   = {1:8, 2:5, 3:8, 4:999, 5:8};        // vida (capitán inmune); granja con HP de caballería
+  const UNIT_COST = {infantry:5, archer:10, cavalry:10, farm:100};    // granja: inversión económica cara
+  const BUILD_TIME = {infantry:1, archer:2, cavalry:2, farm:3};     // generaciones para completar construcción
+  const BARRACKS_RADIUS = 3;                                 // radio (Chebyshev) para activar cuartel
+  const TYPE_BY_NAME = {infantry:U_INF, archer:U_ARC, cavalry:U_CAV, farm:U_FARM};
+  const NAME_BY_TYPE = {1:'infantry', 2:'archer', 3:'cavalry', 5:'farm'};
+  const FARM_INCOME = 10;     // recursos que produce una granja por generación
+  const FARM_LIMIT = 10;      // máximo de granjas vivas por equipo
+  const INF_LIMIT = 20;       // máximo de infantería viva por equipo
+  const ARCHER_MIN=2, ARCHER_MAX=5;      // rango del arquero (Chebyshev)
+  const CAV_MOVE=3;                       // casillas que avanza el caballo por turno
+  const FOOD_RES=15;                      // recursos por celda de comida capturada
+  const RES_TRICKLE=3.0;                  // goteo pasivo de recursos por generación (sostiene la reposición)
+  const START_RES=60, START_UNITS=5;     // recursos y unidades iniciales por equipo
+  const BUILD_EVERY=8;                    // el capitán intenta construir cada N generaciones
+  const RTS_DECIDE_EVERY=25;              // el capitán RTS re-decide (explorar/construir) cada N gen
+  let unitType, unitHp;                   // Uint8Array (tipo), Float32Array (vida) — paralelos a grid
+  let resA = START_RES, resB = START_RES; // recursos de cada equipo
+  let lastGreenBuild = null, lastOrangeBuild = null;  // intención de construcción del capitán
+  // Ciudades (antes "cuarteles"): esquinas asignadas para construir arqueros/caballería/granjas.
+  // Verde → esquina inferior-izquierda. Naranja → esquina superior-derecha.
+  let barracksA = null, barracksB = null;  // {r, c} centros de las ciudades (se calculan en setupRTS)
+  let buildQueueA = [], buildQueueB = [];  // [{type, name, timer, spawnCenter, team}]
+  // --- Agente RL Verde (capitán A): estrategia AUTOMÁTICA ---
+  let useGreenRl = false;
+  let greenRlServerUrl = "http://127.0.0.1:5001";
+  let greenRlInProgress = false;
+  let lastGreenRlRecommendation = null;
+  let greenStrategy = "balanced";   // estrategia auto-elegida por el agente verde (solo display)
+  let greenAlgo = "qlearning";      // cerebro verde: algoritmo RL (Fase 1) o proveedor API (Fase 2)
+  let greenApiModel = "";           // modelo LLM opcional para el cerebro verde (Fase 2)
+  let greenRlCooldownUntil = 0;     // si el servidor falla, se reintenta tras este tiempo
+
+  // --- Agente RL Naranja (capitán B): estrategia ELEGIDA POR EL HUMANO ---
+  let useRl = false;
+  let rlServerUrl = "http://127.0.0.1:5000";
+  let rlInProgress = false;
+  let lastRlRecommendation = null;
+  let orangeStrategy = "balanced";  // estrategia que el humano selecciona en la UI
+  let orangeAlgo = "sarsa";         // cerebro naranja: algoritmo RL (Fase 1) o proveedor API (Fase 2)
+  let orangeApiModel = "";          // modelo LLM opcional para el cerebro naranja (Fase 2)
+  let rlCooldownUntil = 0;
+
+  const RL_COOLDOWN_MS = 4000;      // pausa tras un fallo de conexión (evita spam y usa IA local)
+  const RL_DECIDE_EVERY = 100;      // el agente RL decide (pide un plan nuevo) cada N generaciones
+  const RL_MOVE_EVERY = 10;         // el capitán ejecuta un movimiento del plan cada N generaciones
+  // (garantiza que NUNCA quede estático: se mueve al menos cada RL_MOVE_EVERY gen)
+  let greenMovePlan = [];           // cola de movimientos planificados {dr,dc} del capitán verde
+  let orangeMovePlan = [];          // cola de movimientos planificados {dr,dc} del capitán naranja
+  const SESSION_ID = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5); // YYYYMMDDTHH-MM-SS
+
+  // ---------- Logging (CSV y persistencia) ----------
+  let communicationLog = []; // Acumula logs de comunicación antes de guardar
+
+  // Agrega una entrada al log de comunicación
+  function logCommunication(timestamp, agent, generation, msgType, message, status) {
+    communicationLog.push({
+      timestamp, agent, generation, msgType, message, status, sessionId: SESSION_ID
+    });
+  }
+
+  // Exporta logs de comunicación a CSV y los envía al servidor para guardarse en output/
+  async function exportCommunicationLog() {
+    if (communicationLog.length === 0) return;
+
+    const csv = ['timestamp,agent,generation,msgType,message,status,sessionId'];
+    for (const entry of communicationLog) {
+      const escapedMsg = (entry.message || '').replace(/"/g, '""');
+      csv.push(`${entry.timestamp},${entry.agent},${entry.generation},${entry.msgType},"${escapedMsg}",${entry.status},${entry.sessionId}`);
+    }
+
+    const csvContent = csv.join('\n');
+
+    // Intenta guardar en el servidor (output/ folder)
+    try {
+      const response = await fetch(`${greenRlServerUrl}/save_communication_log`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: SESSION_ID,
+          csv: csvContent,
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (response.ok) {
+        const result = await response.json();
+        logRL(`✓ Logs guardados en output/${result.filename}`, "info");
+        console.log(`Communication logs saved to: ${result.filename}`);
+      }
+    } catch (e) {
+      console.log('Could not save to server:', e.message);
+    }
+  }
+
+  // Exporta estadísticas del juego a CSV y las guarda en output/
+  async function exportGameStats() {
+    if (history.length === 0) return;
+
+    const csv = ['generation,popA,popB,scoreA,scoreB,foodBlocks,status'];
+    for (const entry of history) {
+      csv.push(`${entry.gen},${entry.popA},${entry.popB},${Math.round(entry.scoreA)},${Math.round(entry.scoreB)},${entry.foodBlocks || 0},ongoing`);
+    }
+
+    // Agregar estado final
+    const winner = popA > 0 ? 'GREEN' : (popB > 0 ? 'ORANGE' : 'TIE');
+    csv.push(`${generation},${popA},${popB},${Math.round(scoreA)},${Math.round(scoreB)},0,${winner}_WIN`);
+
+    const csvContent = csv.join('\n');
+
+    // Intenta guardar en el servidor (output/ folder)
+    try {
+      const response = await fetch(`${greenRlServerUrl}/save_game_stats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: SESSION_ID,
+          csv: csvContent,
+          winner: winner,
+          timestamp: new Date().toISOString()
+        })
+      });
+      if (response.ok) {
+        const result = await response.json();
+        logRL(`✓ Estadísticas guardadas en output/${result.filename}`, "info");
+        console.log(`Game stats saved to: ${result.filename}`);
+      }
+    } catch (e) {
+      console.log('Could not save to server:', e.message);
+    }
+  }
+
+  // ---------- Patrones ----------
+  const PATTERNS = {
+    glider:  [[0,1],[1,2],[2,0],[2,1],[2,2]],
+    blinker: [[0,0],[0,1],[0,2]],
+    // Spaceships (move right in standard GoL; Team B gets them mirrored)
+    lwss: [
+      [0,1],[0,4],
+      [1,0],
+      [2,0],[2,4],
+      [3,0],[3,1],[3,2],[3,3]
+    ],
+    mwss: [
+      [0,1],[0,2],
+      [1,0],[1,3],[1,4],
+      [2,0],
+      [3,1],[3,2],[3,3],[3,4],[3,5]
+    ],
+    hwss: [
+      [0,1],[0,2],[0,3],
+      [1,0],[1,4],[1,5],
+      [2,0],
+      [3,1],[3,2],[3,3],[3,4],[3,5],[3,6]
+    ],
+    pulsar: (function () {
+      const base = [2,3,4,8,9,10], cells = [];
+      for (const r of [0,5,7,12]) for (const c of base)  cells.push([r,c]);
+      for (const c of [0,5,7,12]) for (const r of base)  cells.push([r,c]);
+      return cells;
+    })(),
+    gun: [
+      [0,24],[1,22],[1,24],
+      [2,12],[2,13],[2,20],[2,21],[2,34],[2,35],
+      [3,11],[3,15],[3,20],[3,21],[3,34],[3,35],
+      [4,0],[4,1],[4,10],[4,16],[4,20],[4,21],
+      [5,0],[5,1],[5,10],[5,14],[5,16],[5,17],[5,22],[5,24],
+      [6,10],[6,16],[6,24],[7,11],[7,15],[8,12],[8,13]
+    ]
+  };
+
+  // ---------- Comida ----------
+  // Coloca n bloques 2×2 de comida en celdas vacías aleatorias.
+  function placeFood(n) {
+    let placed = 0, tries = 0;
+    while (placed < n && tries < n * 40) {
+      tries++;
+      const r = 1 + Math.floor(Math.random() * (rows - 2));
+      const c = 1 + Math.floor(Math.random() * (cols - 2));
+      // Verificar que las 4 celdas del bloque 2×2 estén libres (sin celda viva ni comida)
+      let ok = true;
+      for (let dr = 0; dr < 2 && ok; dr++)
+        for (let dc = 0; dc < 2 && ok; dc++) {
+          const idx = (r+dr)*cols + (c+dc);
+          if (grid[idx] || food[idx]) ok = false;
+        }
+      if (!ok) continue;
+      for (let dr = 0; dr < 2; dr++)
+        for (let dc = 0; dc < 2; dc++) {
+          food[(r+dr)*cols + (c+dc)] = 1;
+          foodCells++;
+        }
+      placed++;
+    }
+  }
+
+  // ---------- Cluster BFS ----------
+  // Devuelve { cluster: [índices], frontier: [índices vacíos adyacentes] }
+  function findCluster(startIdx, team) {
+    const cluster  = [];
+    const frontier = new Set();
+    const visited  = new Uint8Array(cols * rows);
+    const queue    = [startIdx];
+    visited[startIdx] = 1;
+
+    while (queue.length) {
+      const idx = queue.pop();
+      cluster.push(idx);
+      const r = Math.floor(idx / cols), c = idx % cols;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const rr = r+dr, cc = c+dc;
+          if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+          const ni = rr*cols+cc;
+          if (visited[ni]) continue;
+          visited[ni] = 1;
+          if (grid[ni] === team) queue.push(ni);
+          else if (!grid[ni])   frontier.add(ni);
+        }
+      }
+    }
+    return { cluster, frontier: [...frontier] };
+  }
+
+  // Duplica un cluster añadiendo N celdas del equipo en la frontera libre.
+  function doubleCluster(cluster, frontier, team) {
+    const toAdd = Math.min(cluster.length, frontier.length);
+    // Fisher-Yates shuffle para seleccionar celdas al azar
+    for (let i = frontier.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i+1));
+      const tmp = frontier[i]; frontier[i] = frontier[j]; frontier[j] = tmp;
+    }
+    for (let i = 0; i < toAdd; i++) {
+      const idx = frontier[i];
+      if (grid[idx] !== DEAD) continue; // podría haber sido llenado antes
+      grid[idx] = team;
+      if (team === TEAM_A) popA++; else popB++;
+    }
+  }
+
+  // ---------- Reglas ----------
+  // ownerTeam: equipo de la celda actual (para que el capitán rival cuente x2 como destrucción)
+  function getNeighborCounts(r, c, ownerTeam) {
+    let cntA = 0, cntB = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = r+dr, cc = c+dc;
+        if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+        const v = grid[rr*cols+cc];
+        if (v===TEAM_A) {
+          const isCap = captainA && captainA.r===rr && captainA.c===cc;
+          cntA += (isCap && ownerTeam===TEAM_B) ? 2 : 1;
+        } else if (v===TEAM_B) {
+          const isCap = captainB && captainB.r===rr && captainB.c===cc;
+          cntB += (isCap && ownerTeam===TEAM_A) ? 2 : 1;
+        }
+      }
+    }
+    return { cntA, cntB };
+  }
+
+  // Evalúa el valor estratégico de que el capitán esté en (tr,tc).
+  // Usa el estado actual de `grid` (antes de aplicar reglas) como lookahead.
+  function evaluateCaptainMove(tr, tc, myTeam, rivalTeam) {
+    let kills = 0, births = 0;
+
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = tr+dr, nc = tc+dc;
+        if (nr<0||nr>=rows||nc<0||nc>=cols) continue;
+        const v = grid[nr*cols+nc];
+
+        if (v === rivalTeam) {
+          // ¿Cuánto diff acumula esta celda enemiga con el capitán aquí?
+          let diff = 0;
+          for (let er=-1;er<=1;er++) for (let ec=-1;ec<=1;ec++) {
+            if (!er&&!ec) continue;
+            const rr=nr+er, cc=nc+ec;
+            if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+            if (rr===tr&&cc===tc) { diff+=2; continue; } // capitán x2
+            if (grid[rr*cols+cc]===myTeam) diff++;
+          }
+          if (diff >= 4) kills++;  // esta celda enemiga moriría
+
+        } else if (v === DEAD) {
+          // ¿Nacería una celda amiga aquí con el capitán en (tr,tc)?
+          let myCount=0, rivCount=0;
+          for (let er=-1;er<=1;er++) for (let ec=-1;ec<=1;ec++) {
+            if (!er&&!ec) continue;
+            const rr=nr+er, cc=nc+ec;
+            if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+            if (rr===tr&&cc===tc) { myCount++; continue; }
+            const nv=grid[rr*cols+cc];
+            if (nv===myTeam) myCount++;
+            else if (nv===rivalTeam) rivCount++;
+          }
+          // Nacimiento propio sin conflicto (3 amigos, no 3 rivales también)
+          if (myCount===3 && rivCount!==3) births++;
+        }
+      }
+    }
+
+    // Pesos adaptativos: si vamos perdiendo, priorizamos crecer; si ganamos, atacamos
+    const myPop    = myTeam===TEAM_A ? popA : popB;
+    const theirPop = myTeam===TEAM_A ? popB : popA;
+    const losing   = myPop < theirPop * 0.8;
+    return kills * (losing ? 8 : 13) + births * (losing ? 13 : 7);
+  }
+
+  // Mueve el capitán estratégicamente: evalúa su posición actual y todas las
+  // celdas vacías adyacentes (en nextGrid) y elige la de mayor puntuación.
+  // Los capitanes también son atraídos por comida cercana.
+  function moveCaptain(cap, team, nGrid) {
+    const rival  = team===TEAM_A ? TEAM_B : TEAM_A;
+    const capIdx = cap.r*cols+cap.c;
+
+    // Candidatos: posición actual + vecinas vacías en nextGrid
+    const candidates = [{r:cap.r, c:cap.c}];
+    for (let dr=-1;dr<=1;dr++) for (let dc=-1;dc<=1;dc++) {
+      if (!dr&&!dc) continue;
+      const rr=cap.r+dr, cc=cap.c+dc;
+      if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+      if (nGrid[rr*cols+cc]===DEAD) candidates.push({r:rr, c:cc});
+    }
+
+    // Evaluar cada candidato: puntaje estratégico + bonus por comida cercana
+    let bestScore=-Infinity, bestCand=candidates[0];
+    for (const cand of candidates) {
+      let sc = evaluateCaptainMove(cand.r, cand.c, team, rival);
+
+      // Bonus de comida: si hay comida en radio 6, atraer al capitán
+      let bestFoodDist = Infinity;
+      for (let fr = Math.max(0, cand.r-6); fr <= Math.min(rows-1, cand.r+6); fr++) {
+        for (let fc = Math.max(0, cand.c-6); fc <= Math.min(cols-1, cand.c+6); fc++) {
+          if (food[fr*cols+fc]) {
+            const d = Math.abs(fr-cand.r) + Math.abs(fc-cand.c);
+            if (d < bestFoodDist) bestFoodDist = d;
+          }
+        }
+      }
+      // Bonus inversamente proporcional a la distancia (máximo 25 pts cuando adyacente)
+      if (bestFoodDist < Infinity) sc += Math.max(0, 25 - bestFoodDist * 4);
+
+      if (sc > bestScore) { bestScore=sc; bestCand=cand; }
+    }
+
+    // 12% de aleatoriedad para evitar loops y añadir impredecibilidad
+    if (Math.random() < 0.12 && candidates.length > 1) {
+      bestCand = candidates[Math.floor(Math.random()*candidates.length)];
+    }
+
+    const newIdx = bestCand.r*cols+bestCand.c;
+    nGrid[newIdx] = team;               // capitán ocupa la nueva posición
+    // Si se movió, la celda vieja sigue las reglas normales (ya en nGrid)
+    // Si se quedó, el override garantiza su supervivencia
+    return bestCand;
+  }
+
+  // Ejecuta el siguiente movimiento planificado del capitán (un paso del plan RL).
+  // GARANTIZA que el capitán cambie de posición: si el movimiento del plan está
+  // bloqueado o es "quieto", fuerza un desplazamiento a una celda vacía adyacente.
+  function stepCaptainPlan(cap, plan, team, nGrid, logFn) {
+    const mv = plan.length ? plan.shift() : null;
+    let nr = cap.r, nc = cap.c;
+
+    // 1) Intentar el movimiento planificado.
+    if (mv && (mv.dr || mv.dc)) {
+      const tr = cap.r + mv.dr, tc = cap.c + mv.dc;
+      if (tr>=0 && tr<rows && tc>=0 && tc<cols && nGrid[tr*cols+tc]===DEAD) {
+        nr = tr; nc = tc;
+      }
+    }
+
+    // 2) Si no cambió de posición, forzar un movimiento a una celda vacía adyacente.
+    if (nr===cap.r && nc===cap.c) {
+      const opts = [];
+      for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
+        if (!dr && !dc) continue;
+        const rr=cap.r+dr, cc=cap.c+dc;
+        if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+        if (nGrid[rr*cols+cc]===DEAD) opts.push({r:rr, c:cc});
+      }
+      if (opts.length) { const o = opts[(Math.random()*opts.length)|0]; nr=o.r; nc=o.c; }
+      // (si no hay ninguna celda libre alrededor, el capitán está rodeado y no se mueve)
+    }
+
+    nGrid[nr*cols+nc] = team;            // capitán inmune: garantizar presencia
+    if (logFn && (nr!==cap.r || nc!==cap.c)) {
+      logFn(`▶ Plan → (${nr},${nc}) · quedan ${plan.length} pasos`, "move");
+    }
+    return {r:nr, c:nc};
+  }
+
+  function computeNextGeneration() {
+    if (GAME_MODE==='rts'){ computeRTSGeneration(); return; }
+    let killsByA = 0, killsByB = 0;  // muertes por rodeo rival esta generación
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r*cols+c;
+        const cur = grid[idx];
+        const { cntA, cntB } = getNeighborCounts(r, c, cur);
+        let next = DEAD;
+
+        if (cur !== DEAD) {
+          const same = (cur===TEAM_A) ? cntA : cntB;
+          const diff = (cur===TEAM_A) ? cntB : cntA;
+          if (diff >= 4) {
+            next = DEAD;
+            // Muerte por rodeo rival → el equipo contrario anota (los capitanes son inmunes: no cuentan)
+            const isCap = (captainA && captainA.r===r && captainA.c===c) ||
+                          (captainB && captainB.r===r && captainB.c===c);
+            if (!isCap) {
+              if (cur === TEAM_A) killsByB++; else killsByA++;
+            }
+          }
+          else if (same===2||same===3) next = cur;
+          else                         next = DEAD;
+        } else {
+          if      (cntA===3 && cntB!==3) next = TEAM_A;
+          else if (cntB===3 && cntA!==3) next = TEAM_B;
+          else if (cntA===3 && cntB===3) next = Math.random()<0.5 ? TEAM_A : TEAM_B;
+        }
+        nextGrid[idx] = next;
+      }
+    }
+
+    // Mover capitanes.
+    // Cuando el agente RL está activo y el servidor responde, el RL CONDUCE al capitán:
+    // decide cada RL_DECIDE_EVERY generaciones (asíncrono) y mantiene la posición entre
+    // decisiones (el capitán es inmune). La IA local greedy solo se usa como RESPALDO
+    // cuando el RL está desactivado o el servidor no responde (cooldown tras un fallo).
+    const now = performance.now();
+
+    // Capitán A (verde): estrategia AUTOMÁTICA.
+    if (captainA) {
+      const greenRlLive = useGreenRl && now >= greenRlCooldownUntil;
+      if (greenRlLive) {
+        // Cada RL_DECIDE_EVERY gen: feedback del plan anterior + pedir un plan nuevo de 10 movimientos.
+        if (generation % RL_DECIDE_EVERY === 0 && !greenRlInProgress) {
+          sendGreenRLFeedback();   // recompensa sobre el horizonte de las últimas 100 gen
+          callGreenRLAPI();        // pide el siguiente plan (async; rellena greenMovePlan)
+        }
+        // Cada RL_MOVE_EVERY gen: ejecuta UN movimiento del plan (garantiza desplazamiento).
+        if (generation % RL_MOVE_EVERY === 0) {
+          captainA = stepCaptainPlan(captainA, greenMovePlan, TEAM_A, nextGrid, logGreenRL);
+        } else {
+          nextGrid[captainA.r*cols+captainA.c] = TEAM_A; // mantiene posición (inmune) entre pasos
+        }
+      } else {
+        captainA = moveCaptain(captainA, TEAM_A, nextGrid); // respaldo local
+      }
+    }
+
+    // Capitán B (naranja): estrategia ELEGIDA POR EL HUMANO.
+    if (captainB) {
+      const rlLive = useRl && now >= rlCooldownUntil;
+      if (rlLive) {
+        if (generation % RL_DECIDE_EVERY === 0 && !rlInProgress) {
+          sendRLFeedback();        // recompensa sobre el horizonte de las últimas 100 gen
+          callRLAPI();             // pide el siguiente plan (async; rellena orangeMovePlan)
+        }
+        if (generation % RL_MOVE_EVERY === 0) {
+          captainB = stepCaptainPlan(captainB, orangeMovePlan, TEAM_B, nextGrid, logRL);
+        } else {
+          nextGrid[captainB.r*cols+captainB.c] = TEAM_B; // mantiene posición (inmune) entre pasos
+        }
+      } else {
+        captainB = moveCaptain(captainB, TEAM_B, nextGrid); // respaldo local
+      }
+    }
+
+    const tmp = grid; grid = nextGrid; nextGrid = tmp;
+
+    // Reconteo tras movimiento de capitanes
+    popA = 0; popB = 0;
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i]===TEAM_A) popA++;
+      else if (grid[i]===TEAM_B) popB++;
+    }
+
+    // --- Sistema de puntos ---
+    // Puntos por matar (rodeo rival): valor alto
+    scoreA += killsByA * KILL_POINTS;
+    scoreB += killsByB * KILL_POINTS;
+    // Puntos por supervivencia: valor pequeño, proporcional a celdas vivas
+    scoreA += popA * SURVIVAL_POINTS_PER_CELL;
+    scoreB += popB * SURVIVAL_POINTS_PER_CELL;
+    // Popup visual cuando hay kills
+    if (killsByA > 0 && captainA) spawnKillPopup(killsByA, TEAM_A);
+    if (killsByB > 0 && captainB) spawnKillPopup(killsByB, TEAM_B);
+
+    // El capitán muere solo si no quedan otras celdas de su equipo
+    if (captainA) {
+      if (popA - 1 <= 0) { grid[captainA.r*cols+captainA.c] = DEAD; captainA = null; popA = 0; }
+    }
+    if (captainB) {
+      if (popB - 1 <= 0) { grid[captainB.r*cols+captainB.c] = DEAD; captainB = null; popB = 0; }
+    }
+
+    // --- Procesar comida ---
+    const eatenFood = new Uint8Array(cols*rows);
+    const doubledClusters = new Uint8Array(cols*rows); // marca celdas ya procesadas
+
+    // Helper: coloca un glider centrado en (or,oc) del equipo dado
+    function spawnGlider(or, oc, team) {
+      const GLIDER = [[0,1],[1,2],[2,0],[2,1],[2,2]]; // glider estándar
+      // El equipo B usa el glider espejado horizontalmente para favorecer su dirección
+      const mirror = team === TEAM_B;
+      const maxC = 2;
+      for (const [dr, dc] of GLIDER) {
+        const rr = or + dr - 1;
+        const cc = oc + (mirror ? maxC - dc : dc) - 1;
+        if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+        if (grid[rr*cols+cc] === DEAD) {
+          grid[rr*cols+cc] = team;
+          if (team === TEAM_A) popA++; else popB++;
+        }
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const fidx = r*cols+c;
+        if (!food[fidx] || eatenFood[fidx]) continue;
+
+        // Buscar celda viva adyacente a esta celda de comida
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const rr = r+dr, cc = c+dc;
+            if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+            const ni = rr*cols+cc;
+            if (!grid[ni] || doubledClusters[ni]) continue;
+
+            const team = grid[ni];
+
+            // ★ Detección especial: ¿es el capitán quien toca la comida?
+            const isCaptainA = captainA && captainA.r===rr && captainA.c===cc;
+            const isCaptainB = captainB && captainB.r===rr && captainB.c===cc;
+
+            if (isCaptainA || isCaptainB) {
+              // 🚀 El capitán come la comida: spawna un Glider!
+              spawnGlider(rr, cc, team);
+              spawnPopup(r, c, team); // popup especial
+              // Popup adicional con icono cohete
+              const popup2 = document.createElement("div");
+              popup2.className = "eat-popup fire";
+              popup2.textContent = "🚀 GLIDER!";
+              popup2.style.left = (cc * cellSize + 2) + "px";
+              popup2.style.top  = (rr * cellSize - 12) + "px";
+              popup2.style.color = team === TEAM_A ? "#2dd4bf" : "#fb923c";
+              popup2.style.fontSize = "13px";
+              popup2.style.zIndex = "60";
+              canvasWrap.appendChild(popup2);
+              setTimeout(() => popup2.remove(), 1000);
+            } else {
+              // Comportamiento normal: duplicar cluster
+              const { cluster, frontier } = findCluster(ni, team);
+              for (const ci of cluster) doubledClusters[ci] = 1;
+              doubleCluster(cluster, frontier, team);
+              spawnPopup(r, c, team);
+            }
+
+            // Comer este bloque de comida
+            eatenFood[fidx] = 1;
+            for (let er = -1; er <= 1; er++)
+              for (let ec = -1; ec <= 1; ec++) {
+                const er2 = r+er, ec2 = c+ec;
+                if (er2<0||er2>=rows||ec2<0||ec2>=cols) continue;
+                if (food[er2*cols+ec2]) eatenFood[er2*cols+ec2] = 1;
+              }
+
+            break;
+          }
+          if (eatenFood[fidx]) break;
+        }
+      }
+    }
+
+    // Aplicar consumo de comida
+    for (let i = 0; i < food.length; i++) {
+      if (eatenFood[i] && food[i]) { food[i] = 0; foodCells--; }
+    }
+
+    // Regenerar comida periódicamente
+    generation++;
+    if (generation % FOOD_REGEN_EVERY === 0) placeFood(FOOD_BLOCKS_REGEN);
+
+    updateCounters();
+
+    // Registrar historial para el dashboard (evolución de células y puntos)
+    history.push({ gen: generation, popA, popB, scoreA, scoreB });
+
+    checkWin();
+    // NOTA: el feedback RL ya NO se envía cada generación. Se envía cada RL_DECIDE_EVERY (100)
+    // generaciones, junto con la petición del siguiente plan (ver computeNextGeneration),
+    // de modo que la recompensa cubre el horizonte completo de los 10 movimientos del plan.
+  }
+
+  // ---------- RL Log Integration (Embedded Dashboard) ----------
+  const MAX_LOGS = 25;
+  let greenRlLogs = [];
+  let rlLogs = [];
+  const greenRlLogContent = document.getElementById("dashGreenRlLogContent");
+  const rlLogContent = document.getElementById("dashRlLogContent");
+
+  function logGreenRL(msg, type = "info") {
+    greenRlLogs.push({ msg, type, time: new Date().toLocaleTimeString() });
+    if (greenRlLogs.length > MAX_LOGS) greenRlLogs.shift();
+    if (greenRlLogContent) {
+      greenRlLogContent.innerHTML = greenRlLogs
+        .map(l => `<div class="gemini-log-entry ${l.type}"><strong>[${l.time}]</strong> ${l.msg}</div>`)
+        .join("");
+      greenRlLogContent.scrollTop = greenRlLogContent.scrollHeight;
+    }
+  }
+
+  function logRL(msg, type = "info") {
+    rlLogs.push({ msg, type, time: new Date().toLocaleTimeString() });
+    if (rlLogs.length > MAX_LOGS) rlLogs.shift();
+    if (rlLogContent) {
+      rlLogContent.innerHTML = rlLogs
+        .map(l => `<div class="gemini-log-entry ${l.type}"><strong>[${l.time}]</strong> ${l.msg}</div>`)
+        .join("");
+      rlLogContent.scrollTop = rlLogContent.scrollHeight;
+    }
+  }
+
+  // ---------- Real-time Analysis Metrics ----------
+  function getTeamMetrics(team) {
+    let cells = 0, isolated = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        if (grid[idx] === team) {
+          cells++;
+          let hasNeighbor = false;
+          outer: for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue;
+              const rr = r+dr, cc = c+dc;
+              if (rr >= 0 && rr < rows && cc >= 0 && cc < cols && grid[rr*cols+cc] === team) {
+                hasNeighbor = true;
+                break outer;
+              }
+            }
+          }
+          if (!hasNeighbor) isolated++;
+        }
+      }
+    }
+    return { pop: cells, isoRatio: cells > 0 ? Math.round((isolated / cells) * 100) : 0 };
+  }
+
+  // Track previous strategies to detect changes
+  let _prevGreenStrat = null;
+  let _prevOrangeStrat = null;
+
+  function updateRealtimeDashboard() {
+    const gm = getTeamMetrics(TEAM_A);
+    const om = getTeamMetrics(TEAM_B);
+
+    const el = (id) => document.getElementById(id);
+
+    if (el("dashPopA")) el("dashPopA").textContent = gm.pop;
+    if (el("dashIsoA")) el("dashIsoA").textContent = gm.isoRatio + "%";
+
+    if (el("dashPopB")) el("dashPopB").textContent = om.pop;
+    if (el("dashIsoB")) el("dashIsoB").textContent = om.isoRatio + "%";
+
+    // Strategy badge configs
+    const stratCfg = {
+      defensive: { label: "🛡 Defensiva",  classG: "strat-defensive-g", classO: "strat-defensive-o"  },
+      aggressive: { label: "⚔ Agresiva",   classG: "strat-aggressive-g", classO: "strat-aggressive-o" },
+      balanced:   { label: "⚖ Equilibrada", classG: "strat-balanced-g",  classO: "strat-balanced-o"  },
+    };
+
+    // Update Green badge
+    const curGreen = greenStrategy || "balanced";
+    const badgeA = el("dashStratBadgeA");
+    if (badgeA) {
+      const cfg = stratCfg[curGreen] || stratCfg.balanced;
+      badgeA.textContent = cfg.label;
+      badgeA.className = "strat-badge strat-badge-green " + cfg.classG;
+      if (curGreen !== _prevGreenStrat && _prevGreenStrat !== null) {
+        // Flash on strategy change
+        badgeA.classList.remove("flash");
+        void badgeA.offsetWidth; // force reflow to restart animation
+        badgeA.classList.add("flash");
+      }
+      _prevGreenStrat = curGreen;
+    }
+
+    // Update Orange badge
+    const curOrange = orangeStrategy || "balanced";
+    const badgeB = el("dashStratBadgeB");
+    if (badgeB) {
+      const cfg = stratCfg[curOrange] || stratCfg.balanced;
+      badgeB.textContent = cfg.label;
+      badgeB.className = "strat-badge strat-badge-orange " + cfg.classO;
+      if (curOrange !== _prevOrangeStrat && _prevOrangeStrat !== null) {
+        badgeB.classList.remove("flash");
+        void badgeB.offsetWidth;
+        badgeB.classList.add("flash");
+      }
+      _prevOrangeStrat = curOrange;
+    }
+
+    drawDashboard("realtimeChart");
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // FASE 3 — MOTOR RTS (estilo Age of Empires)
+  // Dos capitanes parten de esquinas opuestas. Exploran, capturan comida (→recursos)
+  // y deciden QUÉ unidades crear. Las unidades se mueven y luchan solas (solo ejecutan).
+  // Triángulo: arquero>infantería, caballo>arquero, infantería>caballo. Gana quien
+  // elimina TODAS las unidades enemigas (el capitán es inmune pero no cuenta como unidad).
+  // ════════════════════════════════════════════════════════════════════════
+  function rIdx(r,c){ return r*cols+c; }
+  function inBounds(r,c){ return r>=0 && r<rows && c>=0 && c<cols; }
+  function cheb(a,b){ return Math.max(Math.abs(a),Math.abs(b)); }
+  function manh(a,b){ return Math.abs(a)+Math.abs(b); }
+  function sgn(x){ return x>0?1:(x<0?-1:0); }
+
+  function placeUnitAt(r,c,team,type){
+    const i=rIdx(r,c); grid[i]=team; unitType[i]=type; unitHp[i]=UNIT_HP[type];
+  }
+  function moveUnit(r,c,nr,nc){
+    const i=rIdx(r,c), j=rIdx(nr,nc);
+    grid[j]=grid[i]; unitType[j]=unitType[i]; unitHp[j]=unitHp[i];
+    grid[i]=0; unitType[i]=0; unitHp[i]=0;
+  }
+  function bonusVs(at,df){
+    return (at===U_ARC&&df===U_INF)||(at===U_CAV&&df===U_ARC)||(at===U_INF&&df===U_CAV);
+  }
+  // Daño de infantería contra caballería: la mitad de su vida, así hacen falta
+  // dos infantes atacando (en la misma generación o en dos seguidas) para matar un caballo.
+  const INF_VS_CAV_DMG = Math.ceil(UNIT_HP[U_CAV] / 2);
+  function damageAt(r,c,dmg,attackerTeam){
+    const i=rIdx(r,c);
+    if (unitType[i]===U_CAP) return false;            // capitán inmune
+    unitHp[i]-=dmg;
+    if (unitHp[i]<=0){
+      const killedTeam=grid[i];
+      grid[i]=0; unitType[i]=0; unitHp[i]=0;
+      spawnKillPopupRTS(r,c, attackerTeam);
+      return true;
+    }
+    return false;
+  }
+
+  function unitCounts(team){
+    const o={infantry:0,archer:0,cavalry:0,farm:0};
+    for (let i=0;i<grid.length;i++){
+      if (grid[i]===team){
+        if (unitType[i]===U_INF) o.infantry++;
+        else if (unitType[i]===U_ARC) o.archer++;
+        else if (unitType[i]===U_CAV) o.cavalry++;
+        else if (unitType[i]===U_FARM) o.farm++;
+      }
+    }
+    return o;
+  }
+  function farmCount(team){
+    let n=0;
+    for (let i=0;i<grid.length;i++) if (grid[i]===team && unitType[i]===U_FARM) n++;
+    return n;
+  }
+  function infantryCount(team){
+    let n=0;
+    for (let i=0;i<grid.length;i++) if (grid[i]===team && unitType[i]===U_INF) n++;
+    return n;
+  }
+  function recountRTS(){
+    popA=0; popB=0;
+    for (let i=0;i<grid.length;i++){
+      if (unitType[i]===U_CAP) continue;              // el capitán no cuenta como unidad
+      if (grid[i]===TEAM_A) popA++; else if (grid[i]===TEAM_B) popB++;
+    }
+  }
+
+  function nearestEnemyUnit(r,c,team,excludeTypes){
+    let best=null, bd=1e9;
+    for (let rr=0; rr<rows; rr++) for (let cc=0; cc<cols; cc++){
+      const i=rIdx(rr,cc);
+      if (grid[i] && grid[i]!==team && unitType[i]!==U_CAP){
+        if (excludeTypes && excludeTypes.includes(unitType[i])) continue;
+        const d=manh(rr-r,cc-c);
+        if (d<bd){ bd=d; best={r:rr,c:cc,type:unitType[i],d}; }
+      }
+    }
+    return best;
+  }
+  function nearestFoodCell(r,c){
+    let best=null, bd=1e9;
+    for (let rr=0; rr<rows; rr++) for (let cc=0; cc<cols; cc++){
+      if (food[rIdx(rr,cc)]){ const d=manh(rr-r,cc-c); if (d<bd){ bd=d; best={r:rr,c:cc,d}; } }
+    }
+    return best;
+  }
+
+  // Mueve la unidad en (r,c) un paso hacia (dr,dc); prueba alternativas si está bloqueada.
+  function tryMove(r,c,dr,dc){
+    const cands=[[dr,dc],[dr,0],[0,dc]];
+    for (const [a,b] of cands){
+      if (!a && !b) continue;
+      const nr=r+a, nc=c+b;
+      if (inBounds(nr,nc) && grid[rIdx(nr,nc)]===0 && !food[rIdx(nr,nc)]){
+        moveUnit(r,c,nr,nc); return [nr,nc];
+      }
+    }
+    return [r,c];
+  }
+
+  function captureFood(r,c,team){
+    let gained=0;
+    for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++){
+      const rr=r+dr, cc=c+dc;
+      if (inBounds(rr,cc) && food[rIdx(rr,cc)]){ food[rIdx(rr,cc)]=0; foodCells--; gained+=FOOD_RES; }
+    }
+    if (gained>0){ if (team===TEAM_A) resA+=gained; else resB+=gained; spawnResPopup(r,c,team,gained); }
+  }
+
+  // Comportamiento de UNA unidad (las unidades solo ejecutan, no deciden estrategia).
+  function actUnit(r,c,team,type){
+    // Todas las unidades (incluyendo infantería) pueden atacar/destruir granjas.
+    const enemy=nearestEnemyUnit(r,c,team, null);
+    if (type===U_ARC){
+      if (enemy){
+        const d=cheb(enemy.r-r,enemy.c-c);
+        if (d>=ARCHER_MIN && d<=ARCHER_MAX){ damageAt(enemy.r,enemy.c, bonusVs(U_ARC,enemy.type)?2:1, team); return; }
+        if (d<ARCHER_MIN){ tryMove(r,c, -sgn(enemy.r-r), -sgn(enemy.c-c)); return; }  // kitea: aléjate
+        tryMove(r,c, sgn(enemy.r-r), sgn(enemy.c-c)); return;                          // acércate a rango
+      }
+      return;
+    }
+    if (type===U_CAV){
+      if (enemy){
+        let cr=r, cc=c;
+        for (let s=0; s<CAV_MOVE; s++){
+          if (manh(enemy.r-cr,enemy.c-cc)<=1){ damageAt(enemy.r,enemy.c, bonusVs(U_CAV,enemy.type)?2:1, team); return; }
+          const [nr,nc]=tryMove(cr,cc, sgn(enemy.r-cr), sgn(enemy.c-cc));
+          if (nr===cr && nc===cc) break;
+          cr=nr; cc=nc;
+        }
+      }
+      return;
+    }
+    // INFANTERÍA: no puede atacar a otra infantería (solo busca comida/avanza contra ella).
+    // Sí ataca a arqueros (daño normal), caballería (daño parcial: hacen falta dos
+    // infantes para matar un caballo) y granjas (daño normal). Si el enemigo más cercano
+    // es infantería, lo ignora como objetivo de combate y busca el siguiente que sí pueda atacar.
+    const combatEnemy = (enemy && enemy.type===U_INF) ? nearestEnemyUnit(r,c,team,[U_INF]) : enemy;
+    if (combatEnemy && manh(combatEnemy.r-r,combatEnemy.c-c)<=1){
+      const dmg = combatEnemy.type===U_CAV ? INF_VS_CAV_DMG : 1;
+      damageAt(combatEnemy.r,combatEnemy.c, dmg, team);
+      return;
+    }
+    const f=nearestFoodCell(r,c);
+    if (f && f.d<=10){
+      if (f.d<=1) captureFood(f.r,f.c,team);
+      else tryMove(r,c, sgn(f.r-r), sgn(f.c-c));
+      return;
+    }
+    if (combatEnemy) tryMove(r,c, sgn(combatEnemy.r-r), sgn(combatEnemy.c-c));
+    else if (enemy) tryMove(r,c, sgn(enemy.r-r), sgn(enemy.c-c));
+  }
+
+  function stepUnits(){
+    const units=[];
+    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++){
+      const i=rIdx(r,c);
+      if (grid[i] && unitType[i]!==U_CAP && unitType[i]!==U_NONE && unitType[i]!==U_FARM) units.push({r,c,team:grid[i],type:unitType[i]});
+    }
+    for (let k=units.length-1;k>0;k--){ const j=(Math.random()*(k+1))|0; const t=units[k]; units[k]=units[j]; units[j]=t; }
+    for (const u of units){
+      const i=rIdx(u.r,u.c);
+      if (grid[i]!==u.team || unitType[i]!==u.type) continue;   // se movió o murió antes
+      actUnit(u.r,u.c,u.team,u.type);
+    }
+  }
+
+  // Busca la celda libre más cercana a (r0,c0) dentro de radio 4.
+  function findFreeNear(r0, c0){
+    for (let rad=1; rad<=4; rad++){
+      for (let dr=-rad; dr<=rad; dr++) for (let dc=-rad; dc<=rad; dc++){
+        const r=r0+dr, c=c0+dc;
+        if (!inBounds(r,c)) continue;
+        const i=rIdx(r,c);
+        if (grid[i]===0 && !food[i]) return {r,c};
+      }
+    }
+    return null;
+  }
+
+  // El capitán encola la construcción de una unidad.
+  // Infantería: se construye junto al capitán (sin necesitar la ciudad).
+  // Arquero/Caballería: el capitán DEBE estar dentro de BARRACKS_RADIUS de la ciudad
+  // de su equipo, y la unidad aparece ahí (no junto al capitán).
+  // Granja: el capitán solo da la orden (no necesita estar en la ciudad) — la granja
+  // siempre aparece en la ciudad del equipo.
+  function tryBuild(team, name){
+    if (!name) return;
+    const type=TYPE_BY_NAME[name]; if (!type) return;
+    const cost=UNIT_COST[name];
+    const res = team===TEAM_A ? resA : resB;
+    if (res < cost) return;
+    if (type===U_FARM && farmCount(team)>=FARM_LIMIT) return;   // tope de granjas vivas por equipo
+    if (type===U_INF  && infantryCount(team)>=INF_LIMIT) return; // tope de infantería viva por equipo
+    const cap = team===TEAM_A ? captainA : captainB; if (!cap) return;
+
+    let spawnCenter;
+    if (type===U_FARM){
+      // Granja: siempre se construye en la ciudad, sin requerir cercanía del capitán
+      const bk = team===TEAM_A ? barracksA : barracksB;
+      if (!bk) return;
+      spawnCenter = bk;
+    } else if (type===U_ARC || type===U_CAV){
+      // Arquero/Caballería: solo desde la ciudad del equipo
+      const bk = team===TEAM_A ? barracksA : barracksB;
+      if (!bk) return;
+      const dist = Math.max(Math.abs(cap.r - bk.r), Math.abs(cap.c - bk.c));
+      if (dist > BARRACKS_RADIUS) return;   // capitán demasiado lejos de la ciudad
+      spawnCenter = bk;
+    } else {
+      // Infantería: el capitán la produce desde su posición
+      spawnCenter = {r: cap.r, c: cap.c};
+    }
+
+    if (team===TEAM_A) resA-=cost; else resB-=cost;
+    const queue = team===TEAM_A ? buildQueueA : buildQueueB;
+    queue.push({type, name, timer: BUILD_TIME[name], spawnCenter, team});
+    // Popup "en construcción" con tiempo restante
+    spawnQueuePopup(spawnCenter.r, spawnCenter.c, team, name, BUILD_TIME[name]);
+  }
+
+  // Muestra "⚙️unitIcon(N⏱)" para indicar que la unidad está en construcción.
+  function spawnQueuePopup(r, c, team, name, timer){
+    const icon={infantry:"🛡️",archer:"🏹",cavalry:"🐎",farm:"🌾"}[name]||"＋";
+    spawnFloatPopup(r, c, `${icon}(${timer}⏱)`, team===TEAM_A?COLOR_A:COLOR_B);
+  }
+
+  // Devuelve una celda libre en el borde de la ciudad (distancia Chebyshev == BARRACKS_RADIUS).
+  function findFreeAtCityEdge(bk){
+    const r0=bk.r, c0=bk.c, rad=BARRACKS_RADIUS;
+    // Recorre el perímetro del cuadrado de radio `rad`
+    for (let dr=-rad; dr<=rad; dr++) for (let dc=-rad; dc<=rad; dc++){
+      if (Math.max(Math.abs(dr),Math.abs(dc)) !== rad) continue;
+      const r=r0+dr, c=c0+dc;
+      if (!inBounds(r,c)) continue;
+      const i=rIdx(r,c);
+      if (grid[i]===0 && !food[i]) return {r,c};
+    }
+    // Fallback: cualquier celda libre cerca
+    return findFreeNear(r0, c0);
+  }
+
+  // Procesa las colas de construcción: decrementa timers y genera unidades al completarse.
+  function tickBuildQueues(){
+    for (const q of [buildQueueA, buildQueueB]){
+      for (let k=q.length-1; k>=0; k--){
+        q[k].timer--;
+        if (q[k].timer <= 0){
+          const {type, name, spawnCenter, team}=q[k];
+          const pos = findFreeNear(spawnCenter.r, spawnCenter.c);
+          if (pos){
+            placeUnitAt(pos.r, pos.c, team, type);
+            spawnBuildPopup(pos.r, pos.c, team, name);  // unidad lista
+          }
+          // Bonus: al completarse una granja, nace un arquero gratis en el borde de la ciudad
+          if (type===U_FARM){
+            const bk = team===TEAM_A ? barracksA : barracksB;
+            if (bk){
+              const arcPos = findFreeAtCityEdge(bk);
+              if (arcPos){
+                placeUnitAt(arcPos.r, arcPos.c, team, U_ARC);
+                spawnBuildPopup(arcPos.r, arcPos.c, team, 'archer');
+              }
+            }
+          }
+          q.splice(k,1);
+        }
+      }
+    }
+  }
+
+  // Heurística local de construcción (cuando no hay servidor RL): contrarresta al rival.
+  function localBuildChoice(team){
+    const rival = team===TEAM_A ? TEAM_B : TEAM_A;
+    const rc=unitCounts(rival);
+    const counter={infantry:'archer', archer:'cavalry', cavalry:'infantry'};
+    let dom='infantry', mx=-1;
+    for (const u of ['infantry','archer','cavalry']) if (rc[u]>mx){ mx=rc[u]; dom=u; }
+    return mx>0 ? counter[dom] : 'infantry';
+  }
+
+  // Mueve un capitán un paso (por el plan RL o forzado) — garantiza desplazamiento.
+  function moveCaptainRTS(which){
+    const cap  = which==='A' ? captainA : captainB;
+    const plan = which==='A' ? greenMovePlan : orangeMovePlan;
+    const team = which==='A' ? TEAM_A : TEAM_B;
+    if (!cap) return;
+    const mv = plan.length ? plan.shift() : null;
+    let nr=cap.r, nc=cap.c;
+    if (mv && (mv.dr||mv.dc)){
+      const tr=cap.r+mv.dr, tc=cap.c+mv.dc;
+      if (inBounds(tr,tc) && grid[rIdx(tr,tc)]===0 && !food[rIdx(tr,tc)]){ nr=tr; nc=tc; }
+    }
+    if (nr===cap.r && nc===cap.c){
+      const opts=[];
+      for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++){
+        if (!dr && !dc) continue;
+        const r=cap.r+dr, c=cap.c+dc;
+        if (inBounds(r,c) && grid[rIdx(r,c)]===0 && !food[rIdx(r,c)]) opts.push([r,c]);
+      }
+      if (opts.length){ const o=opts[(Math.random()*opts.length)|0]; nr=o[0]; nc=o[1]; }
+    }
+    if (nr!==cap.r || nc!==cap.c){
+      const oi=rIdx(cap.r,cap.c); grid[oi]=0; unitType[oi]=0; unitHp[oi]=0;
+      placeUnitAt(nr,nc,team,U_CAP);
+      if (which==='A') captainA={r:nr,c:nc}; else captainB={r:nr,c:nc};
+    }
+    // El capitán también puede recoger comida adyacente (explora y abastece).
+    captureFood(nr,nc,team);
+  }
+
+  // Decide qué construir en este tick: prioriza granja si hay recursos suficientes y no se
+  // alcanzó el tope (FARM_LIMIT); si no, recurre a la elección de combate (RL o heurística local).
+  function chooseBuild(team, combatChoice){
+    const res = team===TEAM_A ? resA : resB;
+    if (res >= UNIT_COST.farm && farmCount(team) < FARM_LIMIT) return 'farm';
+    return combatChoice;
+  }
+
+  function handleRTSCaptains(){
+    const now = performance.now();
+    if (captainA){
+      const live = useGreenRl && now>=greenRlCooldownUntil;
+      if (live && generation%RL_DECIDE_EVERY===0 && !greenRlInProgress){ sendGreenRLFeedback(); callGreenRLAPI(); }
+      if (generation%RL_MOVE_EVERY===0) moveCaptainRTS('A');
+      if (generation%BUILD_EVERY===0) tryBuild(TEAM_A, chooseBuild(TEAM_A, (live && lastGreenBuild) ? lastGreenBuild : localBuildChoice(TEAM_A)));
+    }
+    if (captainB){
+      const live = useRl && now>=rlCooldownUntil;
+      if (live && generation%RL_DECIDE_EVERY===0 && !rlInProgress){ sendRLFeedback(); callRLAPI(); }
+      if (generation%RL_MOVE_EVERY===0) moveCaptainRTS('B');
+      if (generation%BUILD_EVERY===0) tryBuild(TEAM_B, chooseBuild(TEAM_B, (live && lastOrangeBuild) ? lastOrangeBuild : localBuildChoice(TEAM_B)));
+    }
+  }
+
+  function checkWinRTS(){
+    if (generation < 5) return;
+    if (popA===0 && popB===0) return;
+    if (popA===0 || popB===0) endGame(popA>0 ? TEAM_A : TEAM_B, "Ejército enemigo eliminado");
+  }
+
+  function computeRTSGeneration(){
+    handleRTSCaptains();
+    tickBuildQueues();
+    stepUnits();
+    resA += RES_TRICKLE + farmCount(TEAM_A)*FARM_INCOME;
+    resB += RES_TRICKLE + farmCount(TEAM_B)*FARM_INCOME;
+    generation++;
+    if (generation % FOOD_REGEN_EVERY === 0) placeFood(FOOD_BLOCKS_REGEN*2);
+    recountRTS();
+    scoreA = resA; scoreB = resB;   // el "marcador" muestra recursos en modo RTS
+    updateCounters();
+    history.push({ gen: generation, popA, popB, scoreA: resA, scoreB: resB });
+    if (history.length > 4000) history.shift();
+    checkWinRTS();
+  }
+
+  // Configura una partida RTS: capitanes en esquinas + unidades + comida.
+  function setupRTS(){
+    grid.fill(0); unitType.fill(0); unitHp.fill(0); food.fill(0);
+    ageA.fill(0); ageB.fill(0); ageFood.fill(0);
+    generation=0; popA=0; popB=0; foodCells=0;
+    resA=START_RES; resB=START_RES; scoreA=resA; scoreB=resB; history=[];
+    greenMovePlan=[]; orangeMovePlan=[]; lastGreenBuild=null; lastOrangeBuild=null;
+    buildQueueA=[]; buildQueueB=[];
+    // Ciudades: Verde → esquina inferior-izquierda; Naranja → esquina superior-derecha.
+    barracksA = {r: rows-3, c: 2};
+    barracksB = {r: 2, c: cols-3};
+    captainA={r:1, c:1};                 placeUnitAt(1,1,TEAM_A,U_CAP);
+    captainB={r:rows-2, c:cols-2};       placeUnitAt(rows-2,cols-2,TEAM_B,U_CAP);
+    spawnStartUnits(TEAM_A, 1, 1);
+    spawnStartUnits(TEAM_B, rows-2, cols-2);
+    placeFood(FOOD_BLOCKS_INIT*2);
+    recountRTS(); updateCounters(); render();
+  }
+  function spawnStartUnits(team, r0, c0){
+    let placed=0;
+    for (let rad=1; rad<=4 && placed<START_UNITS; rad++){
+      for (let dr=-rad; dr<=rad && placed<START_UNITS; dr++) for (let dc=-rad; dc<=rad && placed<START_UNITS; dc++){
+        const r=r0+dr, c=c0+dc;
+        if (!inBounds(r,c)) continue;
+        const i=rIdx(r,c);
+        if (grid[i]===0 && !food[i]){ placeUnitAt(r,c,team,U_INF); placed++; }
+      }
+    }
+  }
+
+  // Popups RTS (reutilizan el contenedor de popups del canvas)
+  function spawnFloatPopup(r,c,text,color){
+    const p=document.createElement("div");
+    p.className="eat-popup";
+    p.textContent=text;
+    p.style.left=(c*cellSize+2)+"px";
+    p.style.top =(r*cellSize-10)+"px";
+    p.style.color=color;
+    p.style.fontSize="12px";
+    p.style.zIndex="60";
+    canvasWrap.appendChild(p);
+    setTimeout(()=>p.remove(),900);
+  }
+  function spawnBuildPopup(r,c,team,name){
+    const icon={infantry:"🛡️",archer:"🏹",cavalry:"🐎",farm:"🌾"}[name]||"＋";
+    spawnFloatPopup(r,c, icon, team===TEAM_A?COLOR_A:COLOR_B);
+  }
+  function spawnResPopup(r,c,team,amount){ spawnFloatPopup(r,c,"+"+amount+"💰", "#fde047"); }
+  function spawnKillPopupRTS(r,c,attackerTeam){ spawnFloatPopup(r,c,"✖", attackerTeam===TEAM_A?COLOR_A:COLOR_B); }
+
+  // Render del modo RTS: comida + unidades (con glifo por tipo) + capitanes (★).
+  function renderRTS(){
+    const w=canvas.width/dpr, h=canvas.height/dpr;
+    const gw=cols*cellSize, gh=rows*cellSize;
+    const pad=Math.max(0.5,cellSize*0.07), s=cellSize-pad*2, rad=Math.min(3,s*0.2), blur=Math.max(4,cellSize*0.4);
+    ctx.fillStyle=COLOR_BG; ctx.fillRect(0,0,w,h);
+
+    // Ciudades — zonas de construcción resaltadas en las esquinas
+    function drawBarracks(bk, fillColor, label){
+      if (!bk) return;
+      const br=BARRACKS_RADIUS;
+      ctx.shadowBlur=0;
+      for (let dr=-br; dr<=br; dr++) for (let dc=-br; dc<=br; dc++){
+        const rr=bk.r+dr, cc=bk.c+dc;
+        if (rr<0||rr>=rows||cc<0||cc>=cols) continue;
+        ctx.globalAlpha=0.13;
+        ctx.fillStyle=fillColor;
+        ctx.fillRect(cc*cellSize, rr*cellSize, cellSize, cellSize);
+      }
+      // Icono de ciudad en el centro
+      ctx.globalAlpha=1;
+      ctx.font=`bold ${Math.max(8,Math.floor(cellSize*0.7))}px system-ui`;
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillStyle=fillColor;
+      ctx.fillText(label, bk.c*cellSize+cellSize/2, bk.r*cellSize+cellSize/2);
+    }
+    drawBarracks(barracksA, "#2dd4bf", "🏰");   // ciudad verde
+    drawBarracks(barracksB, "#fb923c", "🏯");   // ciudad naranja
+
+    ctx.strokeStyle=COLOR_GRID; ctx.lineWidth=1; ctx.beginPath();
+    for (let c=0;c<=cols;c++){ const x=Math.round(c*cellSize)+0.5; ctx.moveTo(x,0); ctx.lineTo(x,gh); }
+    for (let r=0;r<=rows;r++){ const y=Math.round(r*cellSize)+0.5; ctx.moveTo(0,y); ctx.lineTo(gw,y); }
+    ctx.stroke();
+    // Comida (recursos)
+    ctx.shadowBlur=blur; ctx.fillStyle=COLOR_FOOD; ctx.shadowColor=GLOW_FOOD; ctx.globalAlpha=0.9;
+    for (let i=0;i<food.length;i++){ if(!food[i])continue; const r=(i/cols)|0, c=i%cols; roundRect(c*cellSize+pad,r*cellSize+pad,s,s,rad); ctx.fill(); }
+    // Unidades + capitanes
+    const glyph={1:"", 2:"🏹", 3:"🐎", 5:"🌾"};
+    for (let i=0;i<grid.length;i++){
+      const t=grid[i]; if(!t)continue;
+      const r=(i/cols)|0, c=i%cols, isCap=unitType[i]===U_CAP;
+      ctx.globalAlpha=1;
+      ctx.fillStyle  = t===TEAM_A?COLOR_A:COLOR_B;
+      ctx.shadowColor= t===TEAM_A?GLOW_A:GLOW_B;
+      ctx.shadowBlur = isCap?blur*2:blur*0.8;
+      roundRect(c*cellSize+pad, r*cellSize+pad, s, s, rad); ctx.fill();
+      ctx.shadowBlur=0;
+      const g = isCap?"★":glyph[unitType[i]];
+      if (g){
+        ctx.fillStyle = t===TEAM_A?"#04201c":"#2a1000";
+        ctx.font=`bold ${Math.max(7,Math.floor(s*0.58))}px system-ui`;
+        ctx.textAlign="center"; ctx.textBaseline="middle";
+        ctx.fillText(g, c*cellSize+cellSize/2, r*cellSize+cellSize/2);
+      }
+    }
+    ctx.globalAlpha=1; ctx.shadowBlur=0; ctx.textAlign="left"; ctx.textBaseline="alphabetic";
+  }
+
+  // Serialización del tablero para los cerebros RL.
+  function serializeBoard() {
+    if (GAME_MODE==='rts') return serializeBoardRTS();
+    let ascii = "";
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r*cols+c;
+        if (captainA && captainA.r===r && captainA.c===c) ascii += "C";
+        else if (captainB && captainB.r===r && captainB.c===c) ascii += "E";
+        else if (grid[idx]===TEAM_A) ascii += "1";
+        else if (grid[idx]===TEAM_B) ascii += "2";
+        else if (food[idx]) ascii += "F";       // comida (para que los agentes la localicen)
+        else ascii += ".";
+      }
+      ascii += "\n";
+    }
+    return {
+      generation,
+      board: { width: cols, height: rows, grid: ascii },
+      status: {
+        blue_pop: popA,
+        orange_pop: popB,
+        blue_score: Math.round(scoreA),
+        orange_score: Math.round(scoreB),
+        blue_captain_pos: captainA ? [captainA.r, captainA.c] : null,
+        orange_captain_pos: captainB ? [captainB.r, captainB.c] : null,
+        food_blocks: Math.floor(foodCells/4),
+        orange_strategy: orangeStrategy,  // estrategia elegida por el humano (capitán naranja)
+        gen_limit: GEN_LIMIT,             // condiciones de victoria (para los cerebros LLM)
+        score_limit: SCORE_LIMIT
+      }
+    };
+  }
+
+  // Serialización en modo RTS: chars por tipo de unidad + recursos/composición/costos.
+  function serializeBoardRTS(){
+    let ascii="";
+    const chA={1:"1",2:"r",3:"h",4:"C",5:"f"}, chB={1:"2",2:"R",3:"H",4:"E",5:"G"};
+    for (let r=0;r<rows;r++){
+      for (let c=0;c<cols;c++){
+        const i=rIdx(r,c);
+        if (grid[i]===TEAM_A) ascii += chA[unitType[i]]||"1";
+        else if (grid[i]===TEAM_B) ascii += chB[unitType[i]]||"2";
+        else if (food[i]) ascii += "F";
+        else ascii += ".";
+      }
+      ascii += "\n";
+    }
+    return {
+      generation,
+      board: { width: cols, height: rows, grid: ascii },
+      status: {
+        blue_pop: popA, orange_pop: popB,
+        blue_score: 0, orange_score: 0,
+        blue_captain_pos: captainA ? [captainA.r, captainA.c] : null,
+        orange_captain_pos: captainB ? [captainB.r, captainB.c] : null,
+        food_blocks: Math.floor(foodCells/4),
+        orange_strategy: orangeStrategy,
+        gen_limit: GEN_LIMIT, score_limit: SCORE_LIMIT,
+        // Campos RTS (Fase 3):
+        mode: "rts",
+        blue_resources: Math.round(resA), orange_resources: Math.round(resB),
+        blue_units: unitCounts(TEAM_A), orange_units: unitCounts(TEAM_B),
+        unit_costs: UNIT_COST,
+        build_times: BUILD_TIME,
+        farm_income: FARM_INCOME, farm_limit: FARM_LIMIT, inf_limit: INF_LIMIT,
+        // Ciudades: capitán debe estar aquí para construir arquero/caballería/granja
+        barracks_A: barracksA ? [barracksA.r, barracksA.c] : null,
+        barracks_B: barracksB ? [barracksB.r, barracksB.c] : null,
+        build_queue_A: buildQueueA.length,   // unidades en cola de construcción
+        build_queue_B: buildQueueB.length
+      }
+    };
+  }
+
+  // Pide al servidor RL verde la jugada (estrategia automática elegida server-side).
+  async function callGreenRLAPI() {
+    if (!greenRlServerUrl || greenRlInProgress || !captainA) return;
+    greenRlInProgress = true;
+    try {
+      const boardState = serializeBoard();
+      const timestamp = new Date().toISOString();
+      logGreenRL(`→ Gen ${boardState.generation}: enviando tablero...`, "info");
+      logCommunication(timestamp, 'GREEN', boardState.generation, 'REQUEST', 'Sending board state', 'SENT');
+
+      const response = await fetch(`${greenRlServerUrl}/rl_move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ board_state: boardState })
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      greenStrategy = data.strategy || "balanced";
+      lastGreenRlRecommendation = {
+        old_state_tuple: data.old_state_tuple,
+        action_idx: data.action_idx,
+        strategy: greenStrategy,
+        algorithm: data.algorithm || greenAlgo,
+        build_state: data.build_state,
+        build_action_idx: data.build_action_idx,
+        old_stats: { my_pop: popA, rival_pop: popB, my_score: scoreA, rival_score: scoreB }
+      };
+      // Guardar el PLAN de movimientos: el capitán ejecutará uno cada RL_MOVE_EVERY gen.
+      greenMovePlan = (data.recommended_moves || [data.recommended_move]).map(m => ({dr:m.dr, dc:m.dc}));
+      lastGreenBuild = data.build || null;   // intención de construcción (Fase 3)
+      const planStr = (data.recommended_moves || [data.recommended_move]).map(m => m.direction).join(" ");
+      logCommunication(timestamp, 'GREEN', boardState.generation, 'RESPONSE', `Strategy: ${greenStrategy}, Plan: ${planStr}`, 'SUCCESS');
+      logGreenRL(`← <strong>${greenStrategy}</strong> · build: <strong>${lastGreenBuild||'—'}</strong> · ${greenMovePlan.length} pasos`, "strat");
+    } catch (err) {
+      greenRlCooldownUntil = performance.now() + RL_COOLDOWN_MS;
+      logCommunication(new Date().toISOString(), 'GREEN', generation, 'ERROR', err.message, 'FAILED');
+      logGreenRL(`⚠ Sin conexión (${err.message}). Usando IA local; reintento en ${RL_COOLDOWN_MS/1000}s. ¿Corre green_captain_rl_agent.py?`, "error");
+      console.warn("Green RL API error:", err.message);
+    } finally {
+      greenRlInProgress = false;
+    }
+  }
+
+  function executeCaptainMoveByRLGreen(dr, dc) {
+    if (!captainA) return;
+    // La respuesta es asíncrona: llega tras el swap, así que escribimos en `grid` (vivo).
+    const nr = captainA.r + dr, nc = captainA.c + dc;
+    if (nr>=0 && nr<rows && nc>=0 && nc<cols && grid[nr*cols+nc]===DEAD) {
+      captainA = {r:nr, c:nc};
+      logGreenRL(`✓ Capitán Verde → (${nr},${nc})`, "move");
+    } else {
+      logGreenRL(`⊘ Movimiento bloqueado`, "error");
+    }
+    grid[captainA.r*cols+captainA.c] = TEAM_A;  // capitán inmune: garantizar presencia
+  }
+
+  // Envía recompensa (basada en puntos) al agente verde para que aprenda.
+  async function sendGreenRLFeedback() {
+    const rec = lastGreenRlRecommendation;
+    lastGreenRlRecommendation = null;
+    if (!rec) return;
+    try {
+      await fetch(`${greenRlServerUrl}/rl_feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          old_state_tuple: rec.old_state_tuple,
+          action_idx: rec.action_idx,
+          strategy: rec.strategy,
+          algorithm: rec.algorithm,
+          build_state: rec.build_state,
+          build_action_idx: rec.build_action_idx,
+          old_stats: rec.old_stats,
+          new_board_state: serializeBoard()
+        })
+      });
+    } catch (err) {
+      console.warn("Green RL feedback error:", err.message);
+    }
+  }
+
+  async function callRLAPI() {
+    if (!rlServerUrl || rlInProgress) return;
+    rlInProgress = true;
+
+    try {
+      const boardState = serializeBoard();
+      const timestamp = new Date().toISOString();
+      logRL(`→ Gen ${boardState.generation}: enviando tablero a RL...`, "info");
+      logCommunication(timestamp, 'ORANGE', boardState.generation, 'REQUEST', 'Sending board state', 'SENT');
+
+      const response = await fetch(
+        `${rlServerUrl}/rl_move`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ board_state: boardState })
+        }
+      );
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      lastRlRecommendation = { // Guardar para feedback (Python calcula la recompensa)
+        old_state_tuple: data.old_state_tuple,
+        action_idx: data.action_idx,
+        strategy: data.strategy || orangeStrategy,
+        algorithm: data.algorithm || orangeAlgo,
+        build_state: data.build_state,
+        build_action_idx: data.build_action_idx,
+        old_stats: { my_pop: popB, rival_pop: popA, my_score: scoreB, rival_score: scoreA }
+      };
+      // Guardar el PLAN de movimientos: el capitán ejecutará uno cada RL_MOVE_EVERY gen.
+      orangeMovePlan = (data.recommended_moves || [data.recommended_move]).map(m => ({dr:m.dr, dc:m.dc}));
+      lastOrangeBuild = data.build || null;   // intención de construcción (Fase 3)
+      const planStr = (data.recommended_moves || [data.recommended_move]).map(m => m.direction).join(" ");
+      logCommunication(timestamp, 'ORANGE', boardState.generation, 'RESPONSE', `Strategy: ${data.strategy}, Plan: ${planStr}`, 'SUCCESS');
+      logRL(`← [${data.strategy}] build: <strong>${lastOrangeBuild||'—'}</strong> · ${orangeMovePlan.length} pasos`, "strat");
+
+    } catch (err) {
+      rlCooldownUntil = performance.now() + RL_COOLDOWN_MS;
+      logCommunication(new Date().toISOString(), 'ORANGE', generation, 'ERROR', err.message, 'FAILED');
+      logRL(`⚠ Sin conexión (${err.message}). Usando IA local; reintento en ${RL_COOLDOWN_MS/1000}s. ¿Corre orange_captain_rl_agent.py?`, "error");
+      console.warn("RL API error:", err.message);
+    } finally {
+      rlInProgress = false;
+    }
+  }
+
+  function executeCaptainMoveByRL(dr, dc) {
+    if (!captainB) return;
+    // La respuesta es asíncrona: llega tras el swap, así que escribimos en `grid` (vivo).
+    const nr = captainB.r + dr, nc = captainB.c + dc;
+    if (nr>=0 && nr<rows && nc>=0 && nc<cols && grid[nr*cols+nc]===DEAD) {
+      captainB = {r:nr, c:nc};
+      logRL(`✓ Capitán Naranja → (${nr},${nc})`, "move");
+    } else {
+      logRL(`⊘ Movimiento bloqueado`, "error");
+    }
+    grid[captainB.r * cols + captainB.c] = TEAM_B;  // capitán inmune: garantizar presencia
+  }
+
+  // Envía estrategia + stats al agente naranja; Python calcula la recompensa por puntos.
+  async function sendRLFeedback() {
+    const rec = lastRlRecommendation;
+    lastRlRecommendation = null;
+    if (!rec) return;
+    try {
+      await fetch(`${rlServerUrl}/rl_feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          old_state_tuple: rec.old_state_tuple,
+          action_idx: rec.action_idx,
+          strategy: rec.strategy,
+          algorithm: rec.algorithm,
+          build_state: rec.build_state,
+          build_action_idx: rec.build_action_idx,
+          old_stats: rec.old_stats,
+          new_board_state: serializeBoard()
+        })
+      });
+    } catch (err) {
+      console.warn("RL Feedback API error:", err.message);
+    }
+  }
+
+  // ---------- Detección de victoria ----------
+  const winOverlay = document.getElementById("winOverlay");
+  const winBox     = document.getElementById("winBox");
+  const winTrophy  = document.getElementById("winTrophy");
+  const winTitle   = document.getElementById("winTitle");
+  const winSub     = document.getElementById("winSub");
+
+  // Evalúa las condiciones de victoria. Prioridad:
+  //  1. Eliminación: un equipo se queda sin células.
+  //  2. Puntaje meta: el primero en alcanzar SCORE_LIMIT puntos.
+  //  3. Límite de generaciones: al llegar a GEN_LIMIT gana el de mayor puntaje.
+  function checkWin() {
+    // 1. Eliminación
+    if (popA === 0 && popB === 0) return;          // empate raro, seguir
+    if (popA === 0 || popB === 0) {
+      return endGame(popA > 0 ? TEAM_A : TEAM_B, "Eliminación del rival");
+    }
+    // 2. Primero en alcanzar el puntaje meta
+    if (scoreA >= SCORE_LIMIT || scoreB >= SCORE_LIMIT) {
+      const winner = scoreA >= scoreB ? TEAM_A : TEAM_B;
+      return endGame(winner, `Primero en alcanzar ${SCORE_LIMIT} pts`);
+    }
+    // 3. Límite de generaciones → mayor puntaje (desempate por población)
+    if (generation >= GEN_LIMIT) {
+      let winner;
+      if (Math.abs(scoreA - scoreB) < 1e-6) winner = popA >= popB ? TEAM_A : TEAM_B;
+      else winner = scoreA > scoreB ? TEAM_A : TEAM_B;
+      return endGame(winner, `Gen ${GEN_LIMIT} alcanzada — mayor puntaje`);
+    }
+  }
+
+  // Termina la partida, muestra el overlay y exporta logs.
+  function endGame(winner, reason) {
+    running = false;
+    playBtn.textContent = "▶ Play";
+
+    const color = winner === TEAM_A ? "#2dd4bf" : "#fb923c";
+    const glow  = winner === TEAM_A ? "rgba(45,212,191,0.45)" : "rgba(251,146,60,0.45)";
+    const name  = winner === TEAM_A ? "¡Verde gana!" : "¡Naranja gana!";
+    const emoji = winner === TEAM_A ? "🟢" : "🟠";
+
+    winBox.style.setProperty("--win-color", color);
+    winBox.style.setProperty("--win-glow",  glow);
+    winTrophy.textContent = "🏆 " + emoji;
+    winTitle.textContent  = name;
+    winSub.textContent    = (reason ? reason + " · " : "") +
+                            "Gen " + generation + " · " +
+                            (winner === TEAM_A ? popA : popB) + " células · " +
+                            "Puntos 🟢 " + Math.round(scoreA) + " vs 🟠 " + Math.round(scoreB);
+    document.getElementById("dashboard").style.display = "block";
+    drawDashboard("dashChart");
+    winOverlay.classList.add("show");
+
+    // Exportar logs de comunicación y estadísticas del juego
+    setTimeout(() => {
+      exportCommunicationLog();
+      exportGameStats();
+    }, 500);
+  }
+
+  // Dibuja el gráfico de evolución: X = generación, Y izq = células, Y der = puntos.
+  function drawDashboard(canvasId = "dashChart") {
+    const cv = document.getElementById(canvasId);
+    if (!cv) return;
+    
+    // Ajustar resolución interna al tamaño en layout para evitar estiramientos/borrosidad
+    const rect = cv.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      cv.width = rect.width;
+      cv.height = rect.height;
+    }
+    
+    const dctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    const padL = 46, padR = 52, padT = 16, padB = 30;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+
+    dctx.clearRect(0, 0, W, H);
+    dctx.fillStyle = "#0d1117";
+    dctx.fillRect(0, 0, W, H);
+
+    if (history.length < 2) {
+      dctx.fillStyle = "#8b949e";
+      dctx.font = "13px system-ui";
+      dctx.textAlign = "center";
+      dctx.fillText("Sin datos suficientes para graficar", W/2, H/2);
+      return;
+    }
+
+    const maxGen = history[history.length - 1].gen || 1;
+    let maxCells = 1, maxPts = 1;
+    for (const h of history) {
+      if (h.popA > maxCells) maxCells = h.popA;
+      if (h.popB > maxCells) maxCells = h.popB;
+      if (h.scoreA > maxPts) maxPts = h.scoreA;
+      if (h.scoreB > maxPts) maxPts = h.scoreB;
+    }
+
+    const xAt = g => padL + (g / maxGen) * plotW;
+    const yCells = v => padT + plotH - (v / maxCells) * plotH;
+    const yPts   = v => padT + plotH - (v / maxPts) * plotH;
+
+    // Grid + ejes
+    dctx.strokeStyle = "#1c222b";
+    dctx.lineWidth = 1;
+    dctx.fillStyle = "#8b949e";
+    dctx.font = "10px system-ui";
+    dctx.textAlign = "right";
+    dctx.textBaseline = "middle";
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (plotH * i / 4);
+      dctx.beginPath(); dctx.moveTo(padL, y); dctx.lineTo(W - padR, y); dctx.stroke();
+      dctx.fillStyle = "#5aa9a0";
+      dctx.fillText(Math.round(maxCells * (1 - i/4)), padL - 6, y);          // eje izq (células)
+      dctx.fillStyle = "#b9803f";
+      dctx.textAlign = "left";
+      dctx.fillText(Math.round(maxPts * (1 - i/4)), W - padR + 6, y);        // eje der (puntos)
+      dctx.textAlign = "right";
+    }
+
+    // Etiquetas eje X (generación)
+    dctx.fillStyle = "#8b949e";
+    dctx.textAlign = "center";
+    dctx.textBaseline = "top";
+    for (let i = 0; i <= 5; i++) {
+      const g = Math.round(maxGen * i / 5);
+      dctx.fillText(g, xAt(g), H - padB + 6);
+    }
+
+    function plot(key, yFn, color, dashed) {
+      dctx.strokeStyle = color;
+      dctx.lineWidth = 2;
+      dctx.setLineDash(dashed ? [5, 4] : []);
+      dctx.beginPath();
+      history.forEach((h, i) => {
+        const x = xAt(h.gen), y = yFn(h[key]);
+        i === 0 ? dctx.moveTo(x, y) : dctx.lineTo(x, y);
+      });
+      dctx.stroke();
+      dctx.setLineDash([]);
+    }
+
+    // Células (línea sólida) y puntos (línea punteada)
+    plot("popA",   yCells, "#2dd4bf", false);
+    plot("popB",   yCells, "#fb923c", false);
+    plot("scoreA", yPts,   "#2dd4bf", true);
+    plot("scoreB", yPts,   "#fb923c", true);
+  }
+
+  document.getElementById("winRestart").addEventListener("click", function () {
+    winOverlay.classList.remove("show");
+    clear();
+    setupShips();
+    updateCounters(); render();
+  });
+
+  // ---------- Popup "×2" al comer ----------
+  function spawnPopup(r, c, team) {
+    const el = document.createElement("div");
+    el.className = "eat-popup";
+    el.textContent = "×2";
+    el.style.color = (team === TEAM_A) ? "#2dd4bf" : "#fb923c";
+    const x = Math.round((c + 1) * cellSize);
+    const y = Math.round((r + 0.5) * cellSize);
+    el.style.left = x + "px";
+    el.style.top  = y + "px";
+    canvasWrap.appendChild(el);
+    // Trigger reflow para que la animación arranque
+    void el.offsetWidth;
+    el.classList.add("fire");
+    el.addEventListener("animationend", () => el.remove());
+  }
+
+  // Popup "+N pts" sobre el capitán cuando su equipo elimina rivales.
+  function spawnKillPopup(kills, team) {
+    const cap = (team === TEAM_A) ? captainA : captainB;
+    if (!cap) return;
+    const el = document.createElement("div");
+    el.className = "eat-popup";
+    el.textContent = "+" + (kills * KILL_POINTS) + " pts";
+    el.style.color = (team === TEAM_A) ? "#2dd4bf" : "#fb923c";
+    el.style.left = Math.round((cap.c + 1) * cellSize) + "px";
+    el.style.top  = Math.round((cap.r + 0.5) * cellSize) + "px";
+    canvasWrap.appendChild(el);
+    void el.offsetWidth;
+    el.classList.add("fire");
+    el.addEventListener("animationend", () => el.remove());
+  }
+
+  // ---------- Render ----------
+  const COLOR_A    = "#2dd4bf";
+  const GLOW_A     = "rgba(45,212,191,0.6)";
+  const COLOR_B    = "#fb923c";
+  const GLOW_B     = "rgba(251,146,60,0.6)";
+  const COLOR_FOOD = "#fef08a";
+  const GLOW_FOOD  = "rgba(254,240,138,0.65)";
+  const COLOR_BG   = "#0d1117";
+  const COLOR_GRID = "#1c222b";
+
+  function render() {
+    if (GAME_MODE==='rts'){ renderRTS(); return; }
+    const w = canvas.width/dpr, h = canvas.height/dpr;
+    const gw = cols*cellSize, gh = rows*cellSize;
+    const pad  = Math.max(0.5, cellSize*0.07);
+    const s    = cellSize - pad*2;
+    const rad  = Math.min(3, s*0.2);
+    const blur = Math.max(4, cellSize*0.45);
+
+    ctx.fillStyle = COLOR_BG;
+    ctx.fillRect(0, 0, w, h);
+
+    // Malla
+    ctx.strokeStyle = COLOR_GRID;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= cols; c++) {
+      const x = Math.round(c*cellSize)+0.5;
+      ctx.moveTo(x,0); ctx.lineTo(x,gh);
+    }
+    for (let r = 0; r <= rows; r++) {
+      const y = Math.round(r*cellSize)+0.5;
+      ctx.moveTo(0,y); ctx.lineTo(gw,y);
+    }
+    ctx.stroke();
+
+    ctx.shadowBlur = blur;
+
+    // Comida (amarillo)
+    ctx.fillStyle  = COLOR_FOOD;
+    ctx.shadowColor = GLOW_FOOD;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = ageFood[r*cols+c];
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a * 0.85;
+        roundRect(c*cellSize+pad, r*cellSize+pad, s, s, rad);
+        ctx.fill();
+      }
+    }
+
+    // Equipo A (cian/verde)
+    ctx.fillStyle  = COLOR_A;
+    ctx.shadowColor = GLOW_A;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = ageA[r*cols+c];
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a;
+        roundRect(c*cellSize+pad, r*cellSize+pad, s, s, rad);
+        ctx.fill();
+      }
+    }
+
+    // Equipo B (naranja)
+    ctx.fillStyle  = COLOR_B;
+    ctx.shadowColor = GLOW_B;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = ageB[r*cols+c];
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a;
+        roundRect(c*cellSize+pad, r*cellSize+pad, s, s, rad);
+        ctx.fill();
+      }
+    }
+
+    // Capitanes — celda más brillante + estrella ★
+    function drawCaptain(cap, fillColor, glowColor, starColor) {
+      if (!cap) return;
+      ctx.fillStyle   = fillColor;
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur  = blur * 2;
+      ctx.globalAlpha = 1;
+      roundRect(cap.c*cellSize+pad, cap.r*cellSize+pad, s, s, rad);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle  = starColor;
+      ctx.font = `bold ${Math.max(7, Math.floor(s*0.58))}px system-ui`;
+      ctx.textAlign    = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("★", cap.c*cellSize + cellSize/2, cap.r*cellSize + cellSize/2);
+    }
+    drawCaptain(captainA, "#a5f3eb", "rgba(165,243,235,0.9)", "#04201c");
+    drawCaptain(captainB, "#fed7aa", "rgba(254,215,170,0.9)", "#2a1000");
+
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur  = 0;
+    ctx.textAlign   = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y,   x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x,   y+h, r);
+    ctx.arcTo(x,   y+h, x,   y,   r);
+    ctx.arcTo(x,   y,   x+w, y,   r);
+    ctx.closePath();
+  }
+
+  function animateAges() {
+    const spd = 0.22;
+    let changed = false;
+    for (let i = 0; i < grid.length; i++) {
+      const v = grid[i];
+      const tA = (v===TEAM_A)?1:0, tB = (v===TEAM_B)?1:0, tF = food[i]?1:0;
+
+      const ca = ageA[i], cb = ageB[i], cf = ageFood[i];
+      if (ca!==tA) { let n=ca+(tA-ca)*spd; if(Math.abs(tA-n)<0.02)n=tA; ageA[i]=n; changed=true; }
+      if (cb!==tB) { let n=cb+(tB-cb)*spd; if(Math.abs(tB-n)<0.02)n=tB; ageB[i]=n; changed=true; }
+      if (cf!==tF) { let n=cf+(tF-cf)*spd; if(Math.abs(tF-n)<0.02)n=tF; ageFood[i]=n; changed=true; }
+    }
+    return changed;
+  }
+
+  // ---------- Loop ----------
+  function frame(ts) {
+    let stepped = false;
+    if (running && ts - lastTick >= 1000/gps) {
+      lastTick = ts;
+      computeNextGeneration();
+      stepped = true;
+    }
+    if (GAME_MODE==='rts'){
+      if (stepped) render();              // RTS: sin interpolación; redibuja al avanzar
+    } else {
+      const animating = animateAges();
+      if (running || animating) render();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Grid ----------
+  function initGrid() {
+    grid     = new Uint8Array(cols*rows);
+    nextGrid = new Uint8Array(cols*rows);
+    food     = new Uint8Array(cols*rows);
+    ageA     = new Float32Array(cols*rows);
+    ageB     = new Float32Array(cols*rows);
+    ageFood  = new Float32Array(cols*rows);
+    unitType = new Uint8Array(cols*rows);   // RTS: tipo de unidad por celda
+    unitHp   = new Float32Array(cols*rows); // RTS: vida por celda
+    generation = 0; popA = 0; popB = 0; foodCells = 0;
+    updateCounters();
+  }
+
+  function resizeCanvas() {
+    const wrap = canvas.parentElement;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    dpr = window.devicePixelRatio || 1;
+
+    const newCols = Math.max(MIN_COLS, Math.floor(w/TARGET_CELL));
+    const newRows = Math.max(MIN_ROWS, Math.floor(h/TARGET_CELL));
+    cellSize = Math.min(w/newCols, h/newRows);
+
+    canvas.width  = Math.round(w*dpr);
+    canvas.height = Math.round(h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    const og=grid, onG=nextGrid, of=food, oA=ageA, oB=ageB, oF=ageFood;
+    const oc=cols, or2=rows;
+    cols=newCols; rows=newRows;
+
+    grid     = new Uint8Array(cols*rows);
+    nextGrid = new Uint8Array(cols*rows);
+    food     = new Uint8Array(cols*rows);
+    ageA     = new Float32Array(cols*rows);
+    ageB     = new Float32Array(cols*rows);
+    ageFood  = new Float32Array(cols*rows);
+    unitType = new Uint8Array(cols*rows);
+    unitHp   = new Float32Array(cols*rows);
+
+    // En modo RTS las unidades dependen de la posición; al redimensionar con una
+    // partida en curso, re-configuramos en vez de copiar (más simple y robusto).
+    if (og && GAME_MODE==='rts'){ setupRTS(); return; }
+
+    if (og) {
+      const cc=Math.min(oc,cols), rr=Math.min(or2,rows);
+      popA=0; popB=0; foodCells=0;
+      for (let r=0;r<rr;r++) for (let c=0;c<cc;c++) {
+        const ni=r*cols+c, oi=r*oc+c;
+        grid[ni]=og[oi]; food[ni]=of[oi];
+        ageA[ni]=oA[oi]; ageB[ni]=oB[oi]; ageFood[ni]=oF[oi];
+        if(og[oi]===TEAM_A)popA++; if(og[oi]===TEAM_B)popB++;
+        if(of[oi])foodCells++;
+      }
+      updateCounters();
+    }
+    render();
+  }
+
+  // ---------- Interacción ----------
+  function pointerToCell(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const x=ev.clientX-rect.left, y=ev.clientY-rect.top;
+    const c=Math.floor(x/cellSize), r=Math.floor(y/cellSize);
+    if (r<0||r>=rows||c<0||c>=cols) return null;
+    return {r,c};
+  }
+
+  let painting=false, paintValue=TEAM_A;
+
+  function setCell(r,c,v) {
+    const idx=r*cols+c;
+    const old=grid[idx];
+    if(old===v)return;
+    if(old===TEAM_A)popA--; if(old===TEAM_B)popB--;
+    if(v===TEAM_A)popA++;   if(v===TEAM_B)popB++;
+    grid[idx]=v;
+    // Si se pinta encima de comida, limpiarla
+    if(v!==DEAD && food[idx]) { food[idx]=0; foodCells--; }
+    updateCounters();
+  }
+
+  function onPointerDown(ev) {
+    const cell=pointerToCell(ev);
+    if(!cell)return;
+    // En modo RTS, clic = soltar un bloque de comida (recurso) para probar/abastecer.
+    if (GAME_MODE==='rts'){
+      const r=cell.r, c=cell.c;
+      for (let dr=0; dr<2; dr++) for (let dc=0; dc<2; dc++){
+        const rr=r+dr, cc=c+dc;
+        if (inBounds(rr,cc) && grid[rIdx(rr,cc)]===0 && !food[rIdx(rr,cc)]){ food[rIdx(rr,cc)]=1; foodCells++; }
+      }
+      updateCounters(); render(); return;
+    }
+    canvas.setPointerCapture(ev.pointerId);
+    if(pendingPattern){
+      placePattern(pendingPattern, cell.r, cell.c, activeTeam||TEAM_A);
+      pendingPattern=null; showHint(false); render(); return;
+    }
+    painting=true;
+    paintValue=(activeTeam===DEAD || grid[cell.r*cols+cell.c]===activeTeam) ? DEAD : activeTeam;
+    setCell(cell.r, cell.c, paintValue); render();
+  }
+  function onPointerMove(ev) {
+    if(!painting)return;
+    const cell=pointerToCell(ev);
+    if(!cell)return;
+    setCell(cell.r,cell.c,paintValue); render();
+  }
+  function onPointerUp() { painting=false; }
+
+  // ---------- Patrones ----------
+  function placePattern(name, originR, originC, team, mirrorH=false) {
+    const cells=PATTERNS[name]; if(!cells)return;
+    let maxR=0,maxC=0;
+    for(const[r,c]of cells){if(r>maxR)maxR=r;if(c>maxC)maxC=c;}
+    const offR=originR-Math.floor(maxR/2), offC=originC-Math.floor(maxC/2);
+    for(const[r,c]of cells){
+      const rr=offR+r;
+      const cc=offC+(mirrorH ? maxC-c : c);
+      if(rr>=0&&rr<rows&&cc>=0&&cc<cols)setCell(rr,cc,team);
+    }
+  }
+
+  // ---------- Controles ----------
+  const playBtn    = document.getElementById("playBtn");
+  const genCounter = document.getElementById("genCounter");
+  const popAEl     = document.getElementById("popA");
+  const popBEl     = document.getElementById("popB");
+  const foodCountEl= document.getElementById("foodCount");
+  const scoreAEl   = document.getElementById("scoreA");
+  const scoreBEl   = document.getElementById("scoreB");
+  const hint       = document.getElementById("hint");
+
+  function updateCounters() {
+    genCounter.textContent = generation;
+    popAEl.textContent  = popA;
+    popBEl.textContent  = popB;
+    foodCountEl.textContent = Math.floor(foodCells/4); // bloques 2×2
+    scoreAEl.textContent = Math.round(scoreA);
+    scoreBEl.textContent = Math.round(scoreB);
+    updateRealtimeDashboard();
+  }
+
+  function showHint(v) { hint.classList.toggle("show",v); }
+
+  function togglePlay() {
+    running=!running; lastTick=performance.now();
+    playBtn.textContent=running?"⏸ Pause":"▶ Play";
+  }
+
+  function step() {
+    if(running)togglePlay();
+    computeNextGeneration(); render();
+  }
+
+  function clear() {
+    if (GAME_MODE==='rts'){ setupRTS(); return; }   // "Clear" reinicia la partida RTS
+    grid.fill(0); food.fill(0);
+    ageA.fill(0); ageB.fill(0); ageFood.fill(0);
+    popA=0; popB=0; foodCells=0; generation=0;
+    scoreA=0; scoreB=0; history=[];
+    captainA=null; captainB=null;
+    placeFood(FOOD_BLOCKS_INIT);
+    updateCounters(); render();
+  }
+
+  function randomize() {
+    if (GAME_MODE==='rts'){ setupRTS(); return; }   // "Random" → nueva partida RTS
+    popA=0; popB=0; foodCells=0;
+    scoreA=0; scoreB=0; history=[];
+    captainA=null; captainB=null;
+    food.fill(0);
+    for(let i=0;i<grid.length;i++){
+      const rnd=Math.random();
+      let v=DEAD;
+      if(rnd<0.14){v=TEAM_A;popA++;}
+      else if(rnd<0.28){v=TEAM_B;popB++;}
+      grid[i]=v;
+      ageA[i]=(v===TEAM_A)?1:0;
+      ageB[i]=(v===TEAM_B)?1:0;
+      ageFood[i]=0;
+    }
+    generation=0;
+    captainA=findCaptainPos(TEAM_A);
+    captainB=findCaptainPos(TEAM_B);
+    placeFood(FOOD_BLOCKS_INIT);
+    updateCounters(); render();
+  }
+
+  function setActiveTeam(t) {
+    activeTeam=t;
+    document.getElementById("btnTeamA").classList.toggle("active",t===TEAM_A);
+    document.getElementById("btnTeamB").classList.toggle("active",t===TEAM_B);
+    document.getElementById("btnErase").classList.toggle("active",t===DEAD);
+  }
+
+  document.getElementById("btnTeamA").addEventListener("click",()=>setActiveTeam(TEAM_A));
+  document.getElementById("btnTeamB").addEventListener("click",()=>setActiveTeam(TEAM_B));
+  document.getElementById("btnErase").addEventListener("click",()=>setActiveTeam(DEAD));
+  playBtn.addEventListener("click",togglePlay);
+  document.getElementById("stepBtn").addEventListener("click",step);
+  document.getElementById("clearBtn").addEventListener("click",clear);
+  document.getElementById("randomBtn").addEventListener("click",randomize);
+
+  const speedEl=document.getElementById("speed"), speedVal=document.getElementById("speedVal");
+  speedEl.addEventListener("input",function(){gps=parseInt(speedEl.value,10);speedVal.textContent=gps;});
+
+  document.getElementById("patternSelect").addEventListener("change",function(e){
+    const v=e.target.value; e.target.value="";
+    if(v){pendingPattern=v;showHint(true);}
+  });
+
+  // RL Verde UI (capitán A — estrategia automática)
+  const greenRlModal = document.getElementById("greenRlModal");
+  const greenRlBtn   = document.getElementById("greenRlBtn");
+  const useGreenRlCheckbox = document.getElementById("useGreenRl");
+  const greenRlServerUrlInput = document.getElementById("greenRlServerUrl");
+  const greenRlSaveBtn = document.getElementById("greenRlSaveBtn");
+  const greenRlCloseBtn = document.getElementById("greenRlCloseBtn");
+
+  const greenAlgoSelect = document.getElementById("greenAlgo");
+  const greenApiKeyInput = document.getElementById("greenApiKey");
+  const greenApiModelInput = document.getElementById("greenApiModel");
+  if (greenAlgoSelect) greenAlgoSelect.addEventListener("change", () => toggleApiConfig(greenAlgoSelect, "greenApiConfig"));
+
+  greenRlBtn.addEventListener("click", () => {
+    greenRlModal.style.display = "flex";
+    useGreenRlCheckbox.checked = useGreenRl;
+    greenRlServerUrlInput.value = greenRlServerUrl;
+    if (greenAlgoSelect) greenAlgoSelect.value = greenAlgo;
+    if (greenApiModelInput) greenApiModelInput.value = greenApiModel;
+    toggleApiConfig(greenAlgoSelect, "greenApiConfig");
+  });
+  greenRlCloseBtn.addEventListener("click", () => { greenRlModal.style.display = "none"; });
+  greenRlSaveBtn.addEventListener("click", () => {
+    greenRlServerUrl = greenRlServerUrlInput.value.trim() || greenRlServerUrl;
+    useGreenRl = useGreenRlCheckbox.checked;
+    greenAlgo = greenAlgoSelect ? greenAlgoSelect.value : greenAlgo;
+    greenApiModel = greenApiModelInput ? greenApiModelInput.value.trim() : "";
+    const apiKey = greenApiKeyInput ? greenApiKeyInput.value.trim() : "";
+    localStorage.setItem("greenRlServerUrl", greenRlServerUrl);
+    localStorage.setItem("useGreenRl", useGreenRl ? "true" : "false");
+    localStorage.setItem("greenAlgo", greenAlgo);
+    localStorage.setItem("greenApiModel", greenApiModel);
+    greenRlModal.style.display = "none";
+    greenRlCooldownUntil = 0;
+    console.log("RL Verde:", useGreenRl ? "ACTIVADO" : "DESACTIVADO", "cerebro:", greenAlgo);
+    if (useGreenRl) {
+      setRemoteAlgorithm(greenRlServerUrl, greenAlgo, logGreenRL, "verde",
+                         { api_key: apiKey, model: greenApiModel });
+      testRLConnection(greenRlServerUrl, logGreenRL, "verde");
+    }
+  });
+
+  const savedGreenUrl = localStorage.getItem("greenRlServerUrl");
+  if (savedGreenUrl) greenRlServerUrl = savedGreenUrl;
+  if (localStorage.getItem("useGreenRl") === "true") useGreenRl = true;
+  const savedGreenAlgo = localStorage.getItem("greenAlgo");
+  if (savedGreenAlgo) greenAlgo = savedGreenAlgo;
+  const savedGreenModel = localStorage.getItem("greenApiModel");
+  if (savedGreenModel) greenApiModel = savedGreenModel;
+  if (greenAlgoSelect) greenAlgoSelect.value = greenAlgo;
+
+  // RL Naranja UI (capitán B — estrategia elegida por el humano)
+  const rlModal = document.getElementById("rlModal");
+  const rlBtn   = document.getElementById("rlBtn");
+  const useRlCheckbox = document.getElementById("useRl");
+  const rlServerUrlInput = document.getElementById("rlServerUrl");
+  const rlSaveBtn = document.getElementById("rlSaveBtn");
+  const rlCloseBtn = document.getElementById("rlCloseBtn");
+
+  const orangeAlgoSelect = document.getElementById("orangeAlgo");
+  const orangeApiKeyInput = document.getElementById("orangeApiKey");
+  const orangeApiModelInput = document.getElementById("orangeApiModel");
+  if (orangeAlgoSelect) orangeAlgoSelect.addEventListener("change", () => toggleApiConfig(orangeAlgoSelect, "orangeApiConfig"));
+
+  rlBtn.addEventListener("click", () => {
+    rlModal.style.display = "flex";
+    useRlCheckbox.checked = useRl;
+    rlServerUrlInput.value = rlServerUrl;
+    if (orangeAlgoSelect) orangeAlgoSelect.value = orangeAlgo;
+    if (orangeApiModelInput) orangeApiModelInput.value = orangeApiModel;
+    toggleApiConfig(orangeAlgoSelect, "orangeApiConfig");
+    updateStrategyButtons();
+  });
+  rlCloseBtn.addEventListener("click", () => { rlModal.style.display = "none"; });
+  rlSaveBtn.addEventListener("click", () => {
+    rlServerUrl = rlServerUrlInput.value.trim() || rlServerUrl;
+    useRl = useRlCheckbox.checked;
+    orangeAlgo = orangeAlgoSelect ? orangeAlgoSelect.value : orangeAlgo;
+    orangeApiModel = orangeApiModelInput ? orangeApiModelInput.value.trim() : "";
+    const apiKey = orangeApiKeyInput ? orangeApiKeyInput.value.trim() : "";
+    localStorage.setItem("rlServerUrl", rlServerUrl);
+    localStorage.setItem("useRl", useRl ? "true" : "false");
+    localStorage.setItem("orangeStrategy", orangeStrategy);
+    localStorage.setItem("orangeAlgo", orangeAlgo);
+    localStorage.setItem("orangeApiModel", orangeApiModel);
+    rlModal.style.display = "none";
+    rlCooldownUntil = 0;
+    console.log("RL Naranja:", useRl ? "ACTIVADO" : "DESACTIVADO", "estrategia:", orangeStrategy, "cerebro:", orangeAlgo);
+    if (useRl) {
+      setRemoteAlgorithm(rlServerUrl, orangeAlgo, logRL, "naranja",
+                         { api_key: apiKey, model: orangeApiModel });
+      testRLConnection(rlServerUrl, logRL, "naranja");
+    }
+  });
+
+  // Prueba la conexión al servidor RL (GET /health) y lo reporta en el log.
+  async function testRLConnection(url, logFn, label) {
+    logFn(`⋯ Probando conexión con ${url} ...`, "info");
+    try {
+      const res = await fetch(`${url}/health`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const algo = data.algorithm || "?";
+      const learned = (data.brain && data.brain.states_learned) ?? "?";
+      logFn(`✓ Conectado al agente ${label} · algoritmo <strong>${algo}</strong> (estados aprendidos: ${learned})`, "move");
+    } catch (err) {
+      logFn(`⚠ No se pudo conectar a ${url}/health (${err.message}). ¿Está corriendo el servidor Python y con flask-cors instalado?`, "error");
+    }
+  }
+
+  // Cambia el cerebro en el servidor (POST /set_algorithm). Fase 1 (tabular) o
+  // Fase 2 (API): para API se envían api_key y model opcionales.
+  async function setRemoteAlgorithm(url, algorithm, logFn, label, opts = {}) {
+    try {
+      const body = { algorithm };
+      if (opts.api_key) body.api_key = opts.api_key;
+      if (opts.model)   body.model   = opts.model;
+      const res = await fetch(`${url}/set_algorithm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const phase = (data.stats && data.stats.phase) || 1;
+      const extra = (data.stats && data.stats.model) ? ` (${data.stats.model})` : "";
+      logFn(`🧠 Cerebro ${label} → <strong>${data.algorithm}</strong>${extra} · Fase ${phase}`, "strat");
+    } catch (err) {
+      logFn(`⚠ No se pudo fijar el cerebro en ${label} (${err.message}).`, "error");
+    }
+  }
+
+  // Muestra/oculta el bloque de configuración API según el cerebro elegido.
+  function toggleApiConfig(selectEl, configId) {
+    const cfg = document.getElementById(configId);
+    if (!cfg || !selectEl) return;
+    const isApi = selectEl.value === "anthropic" || selectEl.value === "gemini";
+    cfg.style.display = isApi ? "block" : "none";
+  }
+
+  // Selector de estrategia del capitán naranja (lo elige el humano)
+  const strategyButtons = document.querySelectorAll("#orangeStrategyToggle .strat-btn");
+  function updateStrategyButtons() {
+    strategyButtons.forEach(b =>
+      b.classList.toggle("active", b.dataset.strat === orangeStrategy));
+  }
+  strategyButtons.forEach(b => b.addEventListener("click", () => {
+    orangeStrategy = b.dataset.strat;
+    updateStrategyButtons();
+  }));
+
+  const savedRlUrl = localStorage.getItem("rlServerUrl");
+  if (savedRlUrl) rlServerUrl = savedRlUrl;
+  if (localStorage.getItem("useRl") === "true") useRl = true;
+  const savedStrat = localStorage.getItem("orangeStrategy");
+  if (savedStrat) orangeStrategy = savedStrat;
+  const savedOrangeAlgo = localStorage.getItem("orangeAlgo");
+  if (savedOrangeAlgo) orangeAlgo = savedOrangeAlgo;
+  const savedOrangeModel = localStorage.getItem("orangeApiModel");
+  if (savedOrangeModel) orangeApiModel = savedOrangeModel;
+  if (orangeAlgoSelect) orangeAlgoSelect.value = orangeAlgo;
+  updateStrategyButtons();
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup",   onPointerUp);
+  canvas.addEventListener("pointercancel",onPointerUp);
+
+  window.addEventListener("resize",debounce(resizeCanvas,120));
+
+  window.addEventListener("keydown",function(e){
+    if(e.target.tagName==="SELECT"||e.target.tagName==="INPUT")return;
+    if(e.code==="Space"){e.preventDefault();togglePlay();}
+    else if(e.key==="s"||e.key==="S")step();
+    else if(e.key==="c"||e.key==="C")clear();
+    else if(e.key==="r"||e.key==="R")randomize();
+    else if(e.key==="1")setActiveTeam(TEAM_A);
+    else if(e.key==="2")setActiveTeam(TEAM_B);
+    else if(e.key==="0"||e.key==="e")setActiveTeam(DEAD);
+  });
+
+  function debounce(fn,ms){let t;return function(){clearTimeout(t);t=setTimeout(fn,ms);};}
+
+  // ---------- Analyser Modal ----------
+  const ANALYSER_URL = "http://localhost:5001";
+
+  const analyserModal       = document.getElementById("analyserModal");
+  const analyserCloseBtn    = document.getElementById("analyserCloseBtn");
+  const analyserRefreshBtn  = document.getElementById("analyserRefreshBtn");
+  const analyserNoAiBtn     = document.getElementById("analyserNoAiBtn");
+  const analyserStatus      = document.getElementById("analyserStatus");
+  const analyserTabs        = document.getElementById("analyserTabs");
+  const analyserEmpty       = document.getElementById("analyserEmpty");
+  const analyserSetupHint   = document.getElementById("analyserSetupHint");
+  const analyserMeta        = document.getElementById("analyserMeta");
+  const analyserNarrativeText = document.getElementById("analyserNarrativeText");
+  const analyserStatsText     = document.getElementById("analyserStatsText");
+  const panelNarrative      = document.getElementById("analyserPanelNarrative");
+  const panelStats          = document.getElementById("analyserPanelStats");
+
+  let analyserActiveTab = "narrative";
+
+  function analyserShowTab(tab) {
+    analyserActiveTab = tab;
+    document.querySelectorAll(".atab").forEach(b => {
+      const active = b.dataset.tab === tab;
+      b.style.color = active ? "#e2e8f0" : "#94a3b8";
+      b.style.borderBottomColor = active ? "#3b82f6" : "transparent";
+      b.style.fontWeight = active ? "600" : "400";
+    });
+    panelNarrative.style.display = tab === "narrative" ? "block" : "none";
+    panelStats.style.display     = tab === "stats"     ? "block" : "none";
+  }
+
+  document.querySelectorAll(".atab").forEach(b =>
+    b.addEventListener("click", () => analyserShowTab(b.dataset.tab)));
+
+  function analyserSetStatus(msg, type) {
+    // type: "loading" | "error" | "ok" | ""
+    analyserStatus.style.display = msg ? "block" : "none";
+    analyserStatus.textContent = msg;
+    analyserStatus.style.background =
+      type === "error"   ? "#1f0a0a" :
+      type === "loading" ? "#0f172a" : "#0a1a0f";
+    analyserStatus.style.color =
+      type === "error"   ? "#f87171" :
+      type === "loading" ? "#94a3b8" : "#4ade80";
+    analyserStatus.style.border =
+      type === "error"   ? "1px solid #7f1d1d" :
+      type === "loading" ? "1px solid #1e293b" : "1px solid #14532d";
+  }
+
+  async function runAnalysis(noAi = false) {
+    analyserSetStatus("Analizando partidas…", "loading");
+    analyserEmpty.style.display    = "none";
+    analyserTabs.style.display     = "none";
+    panelNarrative.style.display   = "none";
+    panelStats.style.display       = "none";
+    analyserSetupHint.style.display = "none";
+    analyserMeta.textContent = "";
+
+    const url = `${ANALYSER_URL}/analyse${noAi ? "?no_ai=true" : ""}`;
+    let data;
+    try {
+      const res = await fetch(url, { method: "POST", signal: AbortSignal.timeout(60000) });
+      data = await res.json();
+    } catch (err) {
+      analyserSetStatus("No se puede conectar al servidor del analizador.", "error");
+      analyserSetupHint.style.display = "block";
+      return;
+    }
+
+    if (data.error) {
+      analyserSetStatus(data.error, "error");
+      analyserEmpty.style.display = "block";
+      return;
+    }
+
+    analyserSetStatus("", "");
+
+    // Populate panels
+    analyserStatsText.textContent = data.report || "(sin estadísticas)";
+
+    if (data.narrative) {
+      analyserNarrativeText.textContent = data.narrative;
+    } else {
+      analyserNarrativeText.textContent =
+        "(Sin narrativa — configura GEMINI_API_KEY en .env y reinicia el servidor)\n\n" +
+        (data.report || "");
+      analyserShowTab("stats");
+    }
+
+    analyserTabs.style.display = "flex";
+    if (data.narrative) analyserShowTab("narrative");
+    analyserMeta.textContent = `${data.sessions} sesión(es) analizadas`;
+  }
+
+  document.getElementById("analyseBtn").addEventListener("click", () => {
+    analyserModal.style.display = "flex";
+    runAnalysis(false);
+  });
+  analyserCloseBtn.addEventListener("click", () => {
+    analyserModal.style.display = "none";
+  });
+  analyserRefreshBtn.addEventListener("click", () => runAnalysis(false));
+  analyserNoAiBtn.addEventListener("click",    () => runAnalysis(true));
+  analyserModal.addEventListener("click", e => {
+    if (e.target === analyserModal) analyserModal.style.display = "none";
+  });
+
+  // ---------- Arranque ----------
+  resizeCanvas();
+
+  // Coloca un patrón en posición aleatoria libre (mirrorH = espejo horizontal).
+  function randomPlace(name, team, mirrorH) {
+    const cells = PATTERNS[name]; if (!cells) return;
+    let maxR = 0, maxC = 0;
+    for (const [r,c] of cells) { if(r>maxR)maxR=r; if(c>maxC)maxC=c; }
+    const halfR = Math.floor(maxR/2), halfC = Math.floor(maxC/2);
+    for (let t = 0; t < 60; t++) {
+      const or = halfR + 1 + Math.floor(Math.random()*(rows - maxR - 2));
+      const oc = halfC + 1 + Math.floor(Math.random()*(cols - maxC - 2));
+      let ok = true;
+      for (const [r,c] of cells) {
+        const rr = or - halfR + r;
+        const cc = oc - halfC + (mirrorH ? maxC-c : c);
+        if (rr<0||rr>=rows||cc<0||cc>=cols||grid[rr*cols+cc]) { ok=false; break; }
+      }
+      if (ok) { placePattern(name, or, oc, team, mirrorH); return; }
+    }
+  }
+
+  // Devuelve una posición aleatoria de una celda del equipo dado, o null.
+  function findCaptainPos(team) {
+    const candidates = [];
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++)
+        if (grid[r*cols+c] === team) candidates.push({r,c});
+    if (!candidates.length) return null;
+    return candidates[Math.floor(Math.random()*candidates.length)];
+  }
+
+  // Coloca todas las naves, guns, comida e inicializa capitanes.
+  function setupShips() {
+    for (const ship of ['glider','lwss','mwss','hwss']) {
+      randomPlace(ship, TEAM_A, false);
+      randomPlace(ship, TEAM_B, true);
+    }
+    randomPlace('gun', TEAM_A, false);
+    randomPlace('gun', TEAM_B, true);
+    placeFood(FOOD_BLOCKS_INIT);
+    captainA = findCaptainPos(TEAM_A);
+    captainB = findCaptainPos(TEAM_B);
+    for (let i = 0; i < grid.length; i++) {
+      ageA[i]    = (grid[i]===TEAM_A) ? 1 : 0;
+      ageB[i]    = (grid[i]===TEAM_B) ? 1 : 0;
+      ageFood[i] = food[i] ? 1 : 0;
+    }
+  }
+
+  if (GAME_MODE==='rts') setupRTS();   // Fase 3: arranca una partida RTS
+  else { setupShips(); updateCounters(); render(); }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

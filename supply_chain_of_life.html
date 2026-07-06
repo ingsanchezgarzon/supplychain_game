@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Supply Chain of Life — Campaign</title>
+<style>
+  :root{
+    --bg:#12121a; --panel:#1e1e2e; --border:#33334a; --text:#d8d8e8; --dim:#8888a0;
+    --green:#22c55e; --yellow:#eab308; --red:#ef4444; --blue:#3b82f6; --purple:#a855f7; --pink:#f472b6;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; display:flex; flex-direction:column; height:100vh; overflow:hidden;}
+  header{padding:8px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:14px;}
+  header h1{font-size:17px; letter-spacing:1px;}
+  #levelBadge{background:var(--blue); color:#fff; border-radius:12px; padding:2px 12px; font-size:13px; font-weight:600;}
+  #progressWrap{flex:1; display:flex; align-items:center; gap:8px; max-width:340px;}
+  #progressBar{flex:1; height:8px; background:var(--border); border-radius:4px; overflow:hidden;}
+  #progressFill{height:100%; width:0%; background:var(--green); transition:width .2s;}
+  #progressText{font-size:11.5px; color:var(--dim); white-space:nowrap;}
+  #main{flex:1; display:flex; min-height:0;}
+  #canvasWrap{flex:1; position:relative; display:flex; flex-direction:column;}
+  canvas{display:block; width:100%; flex:1; cursor:crosshair;}
+  #tooltip{position:absolute; display:none; background:rgba(10,10,16,.95); border:1px solid var(--border); border-radius:5px; padding:8px 10px; font-size:11.5px; line-height:1.55; pointer-events:none; z-index:5; min-width:200px;}
+  /* Bottom live-metrics bar: 5 columns, one per supply-chain role (Supplier→Market),
+     aligned with the canvas tier bands above so each node's card sits under its column.
+     Cards for each role stack vertically; dead nodes drop out entirely. */
+  #metricsBar{flex:none; display:flex; flex-direction:column; gap:6px; padding:8px 10px; background:rgba(18,18,26,.97); border-top:1px solid var(--border); height:230px; overflow-y:auto;}
+  #metricsBar::-webkit-scrollbar{width:6px;}
+  #metricsBar::-webkit-scrollbar-thumb{background:var(--border); border-radius:3px;}
+  .metricsTitle{display:flex; align-items:baseline; gap:10px; padding:0 2px; flex-wrap:wrap;}
+  .metricsTitle b{font-size:12.5px; color:#fff;}
+  .metricsTitle span{font-size:10.5px; color:var(--dim); line-height:1.35;}
+  .tierGrid{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; align-items:start;}
+  .tierCol{display:flex; flex-direction:column; gap:6px; min-width:0;}
+  .tierHead{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; padding-bottom:3px;}
+  .tierEmpty{font-size:11px; color:var(--dim); opacity:.5; padding:2px 0;}
+  .nodeCard{background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:6px 9px; font-size:11px; line-height:1.5;}
+  .nodeCard .nName{font-weight:600; font-size:11.5px; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .nodeCard .m{display:flex; justify-content:space-between; font-variant-numeric:tabular-nums;}
+  .nodeCard .m span{color:var(--dim);}
+  .nodeCard.dead{opacity:.45; border-style:dashed;}
+  .warn{color:var(--red) !important; font-weight:600;}
+  .caution{color:var(--yellow) !important; font-weight:600;}
+  #side{width:330px; border-left:1px solid var(--border); background:var(--panel); padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:12px;}
+  .card{background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:10px 12px;}
+  .card h3{font-size:11.5px; text-transform:uppercase; letter-spacing:1px; color:var(--dim); margin-bottom:8px;}
+  .slider-row{margin-bottom:9px;}
+  .slider-row label{display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;}
+  .slider-row label span{color:var(--dim);}
+  input[type=range]{width:100%; accent-color:var(--blue);}
+  .btns{display:flex; gap:8px;}
+  button{flex:1; background:var(--border); color:var(--text); border:none; border-radius:5px; padding:7px 6px; font-size:12.5px; cursor:pointer;}
+  button:hover{background:#44445e;}
+  button.primary{background:var(--blue); color:#fff;}
+  button.on{background:var(--green); color:#08130c;}
+  .kpi{display:flex; justify-content:space-between; font-size:12.5px; padding:3px 0; border-bottom:1px dashed #2a2a3e;}
+  .kpi:last-child{border-bottom:none;}
+  .kpi b{font-variant-numeric:tabular-nums;}
+  svg.spark{width:100%; height:44px; display:block;}
+  .sparkLabel{font-size:10.5px; color:var(--dim); margin-top:2px;}
+  .toggleRow{display:flex; align-items:center; justify-content:space-between; font-size:12px; padding:4px 0;}
+  .toggleRow button{flex:none; width:64px; padding:4px 0;}
+  .gnnRow{display:flex; justify-content:space-between; font-size:11.5px; padding:3px 0; border-bottom:1px dashed #2a2a3e;}
+  .gnnRow.best{color:var(--green); font-weight:600;}
+  /* modal */
+  #modalBack{position:fixed; inset:0; background:rgba(0,0,0,.72); display:flex; align-items:center; justify-content:center; z-index:50;}
+  #failPill{position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:10px; background:rgba(20,20,30,.94); border:1px solid #f8717155; box-shadow:0 6px 24px rgba(0,0,0,.5); border-radius:12px; padding:10px 14px; font-size:13px; color:#e5e7eb;}
+  #failPill button{padding:7px 12px; font-size:13px;}
+  #failPill.hidden{display:none;}
+  #modal{width:560px; max-width:92vw; max-height:86vh; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:26px 30px;}
+  #modal .lvlNum{font-size:12px; letter-spacing:2px; color:var(--dim); text-transform:uppercase;}
+  #modal h2{font-size:22px; margin:4px 0 16px;}
+  .conceptBox{border:1px solid var(--border); border-radius:7px; padding:12px 14px; margin-bottom:12px; font-size:13px; line-height:1.6;}
+  .conceptBox .tag{display:inline-block; font-size:10.5px; letter-spacing:1px; text-transform:uppercase; padding:2px 8px; border-radius:9px; margin-bottom:6px; font-weight:600;}
+  .tag.scm{background:#eab30822; color:var(--yellow);}
+  .tag.ai{background:#3b82f622; color:var(--blue);}
+  .conceptBox b{color:#fff;}
+  #modal .goal{font-size:12.5px; color:var(--dim); margin:10px 0 16px;}
+  #modal button{width:100%; padding:11px 0; font-size:15px;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛓️ THE SUPPLY CHAIN OF LIFE</h1>
+  <button id="btnMenu" style="flex:none;width:auto;padding:5px 12px;font-size:12.5px;background:var(--purple);color:#fff">☰ Levels</button>
+  <span id="levelBadge">LEVEL 1</span>
+  <div id="progressWrap">
+    <div id="progressBar"><div id="progressFill"></div></div>
+    <span id="progressText">Survive 0 / 10 ticks</span>
+  </div>
+  <button id="btnNext" class="hidden" style="flex:none;width:auto;padding:5px 14px;font-size:12.5px;background:var(--green);color:#08130c;font-weight:600">✅ Go to Level 2 ▶</button>
+</header>
+<div id="main">
+  <div id="canvasWrap">
+    <canvas id="cv"></canvas>
+    <div id="flowInfo" class="hidden" style="position:absolute;left:12px;top:12px;background:rgba(10,10,16,.9);border:1px solid var(--border);border-left:3px solid #22d3ee;border-radius:6px;padding:8px 12px;font-size:12px;line-height:1.6;pointer-events:none;max-width:260px"></div>
+    <div id="tooltip"></div>
+    <div id="metricsBar"></div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <h3>Simulation</h3>
+      <div class="btns">
+        <button id="btnUndo">◀ Back one tick</button>
+        <button class="primary" id="btnStep">▶ Step (one tick)</button>
+        <button id="btnPlay">Auto-play</button>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button id="btnExplain" style="background:#1e3a5f;color:#cfe4ff">🔍 Explain this generation</button>
+        <button id="btnRetry" style="flex:none;width:96px">Retry</button>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button id="btnFlow" style="background:#0e3a3f;color:#a5f3fc">🔀 Flow arrows: OFF</button>
+        <button id="btnTrace" style="background:#3a2f0e;color:#fde68a">⬇ Export trace (Observatory)</button>
+      </div>
+      <div class="slider-row" style="margin-top:10px">
+        <label>Auto-play speed <span id="vSpeed">3 t/s</span></label>
+        <input type="range" id="sSpeed" min="1" max="20" value="3">
+      </div>
+      <div style="font-size:11px;color:var(--dim);margin-top:4px;line-height:1.4">Tip: step one tick at a time and read the explanation to learn how the chain moves. Auto-play only when you want to watch it run.</div>
+    </div>
+    <div class="card" id="aiCard">
+      <h3>🤖 AI Toolbox <span id="aiSub" style="text-transform:none;letter-spacing:0"></span></h3>
+      <div id="aiPanel"><em style="font-size:12px;color:var(--dim)">No AI unlocked yet — manual mode.</em></div>
+    </div>
+    <div class="card" id="ceoCard" style="display:none">
+      <h3>👔 CEO Orchestration Sliders</h3>
+      <div class="slider-row"><label>Prioritize Max Profit <span id="vProfit">50%</span></label><input type="range" id="sProfit" min="0" max="100" value="50"></div>
+      <div class="slider-row"><label>Prioritize Resilience <span id="vResil">50%</span></label><input type="range" id="sResil" min="0" max="100" value="50"></div>
+      <div class="slider-row"><label>Prioritize Sustainability <span id="vSust">50%</span></label><input type="range" id="sSust" min="0" max="100" value="50"></div>
+    </div>
+    <div class="card">
+      <h3>Network KPIs</h3>
+      <div class="kpi"><span>Tick (level)</span><b id="kTick">0</b></div>
+      <div class="kpi"><span>Total Working Capital</span><b id="kWC">$0</b></div>
+      <div class="kpi"><span>Living cells</span><b id="kAlive">0</b></div>
+      <div class="kpi"><span>Fill rate (last 20t)</span><b id="kFill">—</b></div>
+      <div class="kpi"><span>Bullwhip σ(orders)/σ(demand)</span><b id="kBull">—</b></div>
+      <div class="kpi"><span>Deaths</span><b id="kDeaths" style="color:var(--red)">0</b></div>
+    </div>
+    <div class="card">
+      <h3>Demand vs Upstream Orders</h3>
+      <svg class="spark" id="sparkBull" viewBox="0 0 280 44" preserveAspectRatio="none"></svg>
+      <div class="sparkLabel"><span style="color:#f472b6">■</span> market demand &nbsp; <span style="color:#3b82f6">■</span> upstream orders</div>
+    </div>
+    <div class="card">
+      <h3>Total Working Capital</h3>
+      <svg class="spark" id="sparkWC" viewBox="0 0 280 44" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+</div>
+
+<div id="modalBack">
+  <div id="modal">
+    <div class="lvlNum" id="mLvl">LEVEL 1 OF 10</div>
+    <h2 id="mTitle">The Linear Chain</h2>
+    <div class="conceptBox" id="mScmBox"><span class="tag scm">Supply Chain Concept</span><div id="mScm"></div></div>
+    <div class="conceptBox" id="mAiBox"><span class="tag ai">AI Concept Unlocked</span><div id="mAi"></div></div>
+    <div class="goal" id="mGoal">🎯 Goal: survive <b>10 consecutive ticks</b> with positive total Working Capital and no tier fully dead.</div>
+    <button class="primary" id="mStart">Start Level ▶</button>
+    <button id="mStay" class="hidden" style="width:100%;padding:10px 0;font-size:14px;margin-top:8px">Keep playing this level ↺</button>
+  </div>
+</div>
+<div id="failPill" class="hidden">
+  <span>💀 Level failed — inspect the board, then</span>
+  <button id="pillReopen">Show summary</button>
+  <button id="pillRetry" class="primary">Retry Level ↺</button>
+</div>
+
+<div id="menuBack" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:60">
+  <div style="width:560px;max-width:92vw;max-height:86vh;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:24px 28px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <h2 style="font-size:20px">Level Select</h2>
+      <button id="menuClose" style="flex:none;width:auto;padding:5px 12px">✕ Close</button>
+    </div>
+    <p style="font-size:12.5px;color:var(--dim);margin-bottom:14px">Jump to any unlocked level to revisit and learn it. Each level asks you to survive longer than the last: Level 1 = 10 ticks, Level 2 = 20, and so on.</p>
+    <div id="menuList"></div>
+  </div>
+</div>
+
+<div id="explainBack" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:60">
+  <div style="width:600px;max-width:92vw;max-height:86vh;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:24px 28px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 style="font-size:20px">🔍 What just happened this generation?</h2>
+      <button id="explainClose" style="flex:none;width:auto;padding:5px 12px">✕ Close</button>
+    </div>
+    <div id="explainBody" style="font-size:13px;line-height:1.65"></div>
+    <button class="primary" id="explainStep" style="width:100%;padding:10px 0;margin-top:14px;font-size:14px">▶ Step one more tick &amp; explain</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============ THE SUPPLY CHAIN OF LIFE — 10-LEVEL CAMPAIGN ============
+   Level Manager drives a state machine: INTERSTITIAL → RUNNING → WON/LOST.
+   Each level config declares its network topology, economic parameters,
+   and which AI subsystem (forecasting, IMARL, GNN, DRL scheduler,
+   digital twin, MARL pricing, finance agent, logistics agents,
+   cognitive orchestration) is switched on.
+   ====================================================================== */
+
+const TIERS = ['Supplier','Factory','Warehouse','Retailer','Market'];
+const TIER_TINT = ['#3b82f6','#a855f7','#eab308','#22c55e','#f472b6'];
+const BUY_COST  = [2, 4, 6, 8, 0];
+const SELL_PRICE= [4, 6, 8, 11, 0];
+const CAPACITY = 60, MAX_CASH = 400;
+let goalTicks = 10;   // per-level survival requirement: 10 × level number
+
+/* ------------------------- LEVEL DEFINITIONS ------------------------- */
+// helper to place a chain of nodes; nodes: {tier, x, y, opts}
+function linChain(){ return [
+  {t:0,x:2,y:5},{t:1,x:7,y:5},{t:2,x:12,y:5},{t:3,x:17,y:5},{t:4,x:22,y:5}
+];}
+function meioNet(){
+  const n=[{t:0,x:2,y:5},{t:1,x:7,y:5}];
+  [2,5,8].forEach(y=>n.push({t:2,x:12,y}));
+  [1,3,5,7,9].forEach(y=>{ n.push({t:3,x:17,y}); n.push({t:4,x:22,y}); });
+  return n;
+}
+function supplierRiskNet(){
+  const n=meioNet().filter(o=>o.t!==0);
+  n.push({t:0,x:2,y:2,opts:{cost:1.5,lead:3,name:'Overseas (cheap, slow)'}});
+  n.push({t:0,x:2,y:5,opts:{cost:2.5,lead:1,name:'Local (fast, pricey)'}});
+  n.push({t:0,x:2,y:8,opts:{cost:2.0,lead:2,name:'Regional (balanced)'}});
+  return n;
+}
+function spatialNet(){
+  const n=[], R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+  for(let i=0;i<3;i++) n.push({t:0,x:R(0,3),y:R(0,10)});
+  for(let i=0;i<2;i++) n.push({t:1,x:R(5,8),y:R(0,10)});
+  for(let i=0;i<3;i++) n.push({t:2,x:R(10,13),y:R(0,10)});
+  for(let i=0;i<4;i++) n.push({t:3,x:R(15,18),y:R(0,10)});
+  for(let i=0;i<5;i++) n.push({t:4,x:R(20,24),y:R(0,10)});
+  return n;
+}
+function megaNet(){
+  const n=[], R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+  const counts=[18,20,22,25,25], bands=[[0,4],[5,9],[10,14],[15,19],[20,24]];
+  counts.forEach((cnt,t)=>{
+    const used=new Set();
+    for(let i=0;i<cnt;i++){
+      let x,y,k,tries=0;
+      do{ x=R(bands[t][0],bands[t][1]); y=R(0,15); k=x+','+y; }while(used.has(k)&&++tries<50);
+      used.add(k); n.push({t,x,y});
+    }
+  });
+  return n;
+}
+
+const LEVELS = [
+{ n:1, title:'The Linear Chain', cols:25, rows:11, nodes:linChain,
+  demand:{type:'fixed', val:3}, holdRate:.006, fixedCost:.2, blackSwan:0,
+  ai:{},
+  scm:`The simplest supply chain: one <b>Supplier → Factory → Warehouse → Retailer → Customer</b>. Goods flow right (physical flow), money flows left (financial flow). Every cell must buy from its left neighbor and sell to its right one. Holding inventory costs cash every tick.`,
+  aiTxt:`<b>None — manual mode.</b> Learn the baseline mechanics yourself: watch inventory (inner bar) and cash (cell color). Hover any cell to read its ledger. This is the control group for everything the AI will later automate.`},
+{ n:2, title:'Demand Volatility & The Bullwhip Effect', cols:25, rows:11, nodes:linChain,
+  demand:{type:'random', min:1, max:10}, holdRate:.008, fixedCost:.25, blackSwan:0,
+  ai:{forecast:true},
+  scm:`Customer demand now swings randomly between <b>1 and 10 units per tick</b>. Watch the blue line (upstream orders) overshoot the pink line (real demand): each tier over-reacts to its neighbor's noise. That amplification is the <b>Bullwhip Effect</b>.`,
+  aiTxt:`<b>Predictive Analytics (Time-Series).</b> An AI Forecast tool now smooths demand history (double exponential smoothing) and projects the <b>next 3 ticks</b> in the toolbox. Cells replenish against the forecast instead of the last raw order — dampening the whip.`},
+{ n:3, title:'Multi-Echelon Network', cols:25, rows:11, nodes:meioNet,
+  demand:{type:'random', min:1, max:8}, holdRate:.008, fixedCost:.3, blackSwan:0,
+  ai:{forecast:true, imarl:true},
+  scm:`One factory now feeds <b>3 distributors</b>, which feed <b>5 retailers</b>. Inventory must be <b>balanced across the echelon</b>: one retailer stocking out while another sits on excess is pure lost money. This is the allocation problem.`,
+  aiTxt:`<b>Multi-Echelon Inventory Optimization via IMARL</b> (Harvard capstone paper). Toggle it on and every node becomes an independent RL agent learning its own base-stock safety factor from a working-capital reward. Watch the network self-balance — then toggle it off and watch it drift.`},
+{ n:4, title:'Supplier Risk & Lead Times', cols:25, rows:11, nodes:supplierRiskNet,
+  demand:{type:'random', min:1, max:8}, holdRate:.008, fixedCost:.3, blackSwan:0,
+  ai:{forecast:true, imarl:true, gnn:true},
+  scm:`Three suppliers with different profiles: <b>cheap but slow (3-tick lead)</b>, <b>fast but expensive (1 tick)</b>, and balanced. Long lead times force bigger safety stock — cheap units can carry hidden capital costs. Procurement is a portfolio decision.`,
+  aiTxt:`<b>Graph Neural Networks.</b> A GNN-style dashboard scores each supplier edge on cost, lead time, and observed reliability (on-time fill %), and highlights the optimal procurement route. Factories follow its recommendation when enabled.`},
+{ n:5, title:'Capacity Constraints & Bottlenecks', cols:25, rows:11, nodes:meioNet,
+  demand:{type:'random', min:2, max:10}, holdRate:.009, fixedCost:.3, blackSwan:0, factoryCap:14,
+  ai:{forecast:true, imarl:true, drlSched:true},
+  scm:`Factories now have a <b>max throughput of 14 units/tick</b>. Orders above capacity queue in a <b>backlog</b>, delaying the whole chain. A demand spike hits a wall at the factory — this is a manufacturing bottleneck.`,
+  aiTxt:`<b>Simulation + Deep RL Scheduling.</b> An AI scheduling agent levels the factory load: it caps and smooths incoming orders against the forecast so the backlog never explodes, without drowning the plant in idle stock.`},
+{ n:6, title:'Network Disruptions & Antifragility', cols:25, rows:11, nodes:meioNet,
+  demand:{type:'random', min:2, max:9}, holdRate:.009, fixedCost:.3, blackSwan:.05,
+  ai:{forecast:true, imarl:true, twin:true},
+  scm:`<b>Black Swan events</b>: every tick there is a chance a node abruptly dies — a port strike, a bankrupt supplier. The chain must absorb the shock and reroute. Resilience means surviving what you cannot predict.`,
+  aiTxt:`<b>Digital Twin</b> (MDPI Digital Twins paper). The "Run Simulation Twin" button pauses reality, clones the whole grid state, silently fast-forwards 10 ticks, and reports the projected working-capital impact and expected deaths — before you commit. Click empty cells to rebuild/reroute.`},
+{ n:7, title:'Dynamic Pricing Integration', cols:25, rows:11, nodes:meioNet,
+  demand:{type:'random', min:1, max:9, elastic:true}, holdRate:.012, fixedCost:.35, blackSwan:0,
+  ai:{forecast:true, imarl:true, pricing:true},
+  scm:`High inventory now bleeds cash fast. But retailers can <b>set prices</b>: cutting price stimulates customer demand (clears overstock), raising it protects scarce stock margin. Sales & marketing become part of the supply chain control loop.`,
+  aiTxt:`<b>MARL for Dynamic Pricing.</b> Each retail node becomes an autonomous pricing agent: overstocked → discounts to stimulate demand; understocked → raises price to throttle it. Watch price tags appear above retailers.`},
+{ n:8, title:'Working Capital Optimization', cols:25, rows:11, nodes:meioNet,
+  demand:{type:'random', min:1, max:9, elastic:true}, holdRate:.02, fixedCost:.6, blackSwan:0,
+  ai:{forecast:true, imarl:true, pricing:true, finance:true},
+  scm:`The financial screws tighten: <b>holding costs double, fixed costs double</b>. Physical flow and financial flow now fully intersect — the cash conversion cycle (inventory days + receivable days − payable days) decides who lives.`,
+  aiTxt:`<b>DRL for Working Capital Management</b> (Sheffield Hallam paper). A Finance Agent watches every cell: when cash runs low it <b>delays supplier payments</b> (payables stretched 3 ticks) and <b>accelerates collections</b> (factoring, small fee) to keep cells alive through the crunch.`},
+{ n:9, title:'Spatial & Logistics Complexity', cols:25, rows:11, nodes:spatialNet,
+  demand:{type:'random', min:1, max:8, elastic:true}, holdRate:.012, fixedCost:.4, blackSwan:.02, spatial:true,
+  ai:{forecast:true, imarl:true, pricing:true, finance:true, logistics:true},
+  scm:`The grid is now truly <b>2D spatial</b>: partners are scattered, and every shipment pays <b>transportation cost proportional to distance</b>. The nearest supplier is not always the cheapest once freight is counted. Routing becomes strategy.`,
+  aiTxt:`<b>Generative AI + Blockchain logistics framework.</b> Autonomous logistics agents negotiate on every purchase: they quote all feasible suppliers (unit price + freight per cell of distance) and route the order to the cheapest total landed cost. Trade lanes are drawn on the map.`},
+{ n:10, title:'Cognitive Orchestration — The Autonomous Enterprise', cols:25, rows:16, nodes:megaNet,
+  demand:{type:'random', min:1, max:7, elastic:true}, holdRate:.012, fixedCost:.35, blackSwan:.03, spatial:true, factoryCap:12,
+  ai:{forecast:true, imarl:true, pricing:true, finance:true, logistics:true, drlSched:true, orchestrate:true},
+  scm:`<b>110 nodes.</b> No human can micro-manage this. This is the 2026 shift to autonomy: the supply chain runs itself, and management becomes governance — setting objectives, not placing orders.`,
+  aiTxt:`<b>Multi-Agent Cognitive Orchestration.</b> You are now the CEO. Every AI from levels 2–9 is active and coordinated. Your only controls are three macro-sliders — <b>Max Profit</b> (lean stock, high prices), <b>Resilience</b> (fat buffers, dual sourcing), <b>Sustainability</b> (small batches, low waste) — the agent swarm translates strategy into thousands of micro-decisions.`},
+];
+
+/* ------------------------- STATE ------------------------- */
+const LM = {           // Level Manager
+  idx: 0, state: 'interstitial',    // interstitial | running | won | lost
+  surviveStreak: 0,
+  unlocked: 1,                      // highest level the player may jump to
+};
+let L = LEVELS[0];     // active level config
+let cells = [];        // flat list of node agents
+let grid = {};         // "x,y" -> cell
+let tick = 0, deaths = 0, running = false;
+let tickHistory = [];   // stack of pre-step snapshots, for "Back one tick"
+let lastTick = null;   // snapshot of what happened in the most recent generation (for the Explain panel)
+let showFlows = false; // Flow-arrows toggle: draw goods + money movement each step
+let stepFlows = [];    // movements recorded during the most recent generation
+let histDemand=[], histOrders=[], histWC=[], fillWindow=[], tradeLanes=[];
+const P = { speed:3 };
+const AI = {};         // per-level toggles: forecast, imarl, gnn, drlSched, twin, pricing, finance, logistics, orchestrate
+const CEO = { profit:.5, resil:.5, sust:.5 };
+let demandHist = [];   // for forecasting tool
+let traceLog = [];     // Observatory (Project 4): per-tick per-node trace records
+let traceKPIs = [];    // Observatory (Project 4): per-tick native KPIs (bullwhip, fill, wc)
+
+/* ------------------------- CELL FACTORY ------------------------- */
+function makeCell(t, x, y, opts={}){
+  return {
+    tier:t, x, y, alive:true, market: t===4,
+    inv: t===4?0:25, cash: t===4?0:150, cashPrev:150,
+    forecast:5, pipeline:[], backlog:0, payables:[],
+    cost: opts.cost ?? BUY_COST[t], lead: opts.lead ?? 1, name: opts.name || null,
+    price: 1.0,                       // retailer price multiplier (L7+)
+    reliab: {asked:1, filled:1},      // for GNN scoring
+    zArms:[0.2,0.6,1.0,1.5,2.2], q:[0,0,0,0,0], counts:[0,0,0,0,0], arm:2, eps:.15,
+    streak:0, demand:0, unmet:0, served:0, lastSold:0, lastOrdered:0,
+  };
+}
+
+function buildLevel(i){
+  LM.idx = i; L = LEVELS[i];
+  cells = []; grid = {};
+  for(const nd of L.nodes()){
+    const c = makeCell(nd.t, nd.x, nd.y, nd.opts||{});
+    cells.push(c); grid[nd.x+','+nd.y] = c;
+  }
+  tick=0; deaths=0; LM.surviveStreak=0; LM.cleared=false; tickHistory=[];
+  goalTicks = 10 * L.n;             // 10, 20, 30 … ticks to survive
+  lastTick = null; stepFlows = [];
+  const bn = document.getElementById('btnNext');
+  if(i < 9){ bn.textContent = `✅ Go to Level ${i+2} ▶`; bn.classList.add('hidden'); }
+  else bn.classList.add('hidden');
+  histDemand=[]; histOrders=[]; histWC=[]; fillWindow=[]; demandHist=[]; tradeLanes=[];
+  traceLog=[]; traceKPIs=[];
+  // default AI toggles: everything the level unlocks starts ON except IMARL at L3 (player toggles it)
+  Object.keys(AI).forEach(k=>delete AI[k]);
+  Object.keys(L.ai).forEach(k=> AI[k] = true);
+  if(L.n === 3) AI.imarl = false;   // let the player feel the difference first
+  buildAIPanel();
+  document.getElementById('ceoCard').style.display = L.ai.orchestrate ? 'block' : 'none';
+  document.getElementById('levelBadge').textContent = 'LEVEL ' + L.n;
+  updateBanner();
+  updateProgress();
+}
+
+/* ------------------------- HELPERS ------------------------- */
+const dist = (a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+function livingTier(t){ return cells.filter(c=>c.alive && c.tier===t); }
+
+// choose supplier for buyer: logistics agents pick cheapest landed cost, else nearest
+function pickSupplier(buyer){
+  const cands = livingTier(buyer.tier-1);
+  if(!cands.length) return null;
+  const freight = L.spatial ? .08 : 0;
+  let best=null, bestScore=1e18;
+  for(const s of cands){
+    let score;
+    if(AI.logistics && L.spatial){
+      score = SELL_PRICE[s.tier]*0 + s.cost + freight*dist(buyer,s)*10;     // landed unit cost proxy
+    } else if(AI.gnn && buyer.tier===1){
+      const rel = s.reliab.filled/s.reliab.asked;
+      score = s.cost + s.lead*0.8 + (1-rel)*4;                              // GNN composite score
+    } else {
+      score = dist(buyer,s);
+    }
+    if(score < bestScore){ bestScore=score; best=s; }
+  }
+  return best;
+}
+function gnnScores(){
+  return livingTier(0).map(s=>({
+    s, rel: s.reliab.filled/s.reliab.asked,
+    score: s.cost + s.lead*0.8 + (1-s.reliab.filled/s.reliab.asked)*4
+  })).sort((a,b)=>a.score-b.score);
+}
+function forecastNext3(){
+  const h = demandHist.slice(-20);
+  if(h.length < 3) return [5,5,5];
+  let lvl=h[0], tr=0, a=.4, b=.2;
+  for(let i=1;i<h.length;i++){ const p=lvl; lvl=a*h[i]+(1-a)*(lvl+tr); tr=b*(lvl-p)+(1-b)*tr; }
+  return [1,2,3].map(k=>Math.max(0, lvl+tr*k));
+}
+
+/* ------------------------- THE TICK ------------------------- */
+function step(){
+  if(LM.state !== 'running') return;
+  if(!twinMode){
+    tickHistory.push({ cells: JSON.parse(JSON.stringify(cells)), tick, deaths,
+      histDemand:[...histDemand], histOrders:[...histOrders], histWC:[...histWC],
+      fillWindow:[...fillWindow], demandHist:[...demandHist], streak: LM.surviveStreak });
+    if(tickHistory.length > 50) tickHistory.shift();
+  }
+  tick++;
+  tradeLanes = [];
+  if(!twinMode) stepFlows = [];
+  let totalDemand=0, upstreamOrders=0, asked=0, served=0;
+  const deaths0 = deaths, wc0 = cells.reduce((s,c)=>s+(c.alive&&!c.market?c.cash:0),0);
+  let birthsThisTick = 0;
+  for(const c of cells){ c._dIn = 0; c._shp = 0; }   // Observatory per-tick accumulators
+
+  // CEO orchestration → global modifiers
+  const mod = { safety:1, priceBias:0, batchCap:1 };
+  if(AI.orchestrate){
+    mod.safety   = .6 + CEO.resil*1.2 - CEO.profit*.3;
+    mod.priceBias= (CEO.profit-.5)*.3;
+    mod.batchCap = 1.2 - CEO.sust*.5;
+  }
+
+  // 0) Black swan
+  if(L.blackSwan && Math.random() < L.blackSwan){
+    const ops = cells.filter(c=>c.alive && !c.market);
+    if(ops.length > 4){
+      const v = ops[Math.floor(Math.random()*ops.length)];
+      v.alive = false; deaths++;
+      flash = {x:v.x, y:v.y, t:12, txt:'💥 BLACK SWAN'};
+    }
+  }
+
+  // 1) market demand
+  let dSum=0;
+  for(const m of cells){ if(!m.market) continue;
+    let d = L.demand.type==='fixed' ? L.demand.val
+          : L.demand.min + Math.floor(Math.random()*(L.demand.max-L.demand.min+1));
+    if(L.demand.elastic){
+      const ret = pickSupplier(m);
+      if(ret) d = Math.round(d * (2 - ret.price));   // price elasticity
+    }
+    m.demand = d; dSum += d; totalDemand += d;
+  }
+  demandHist.push(dSum);
+
+  // 2) pipeline arrivals + payables due
+  for(const c of cells){ if(c.market||!c.alive) continue;
+    c.pipeline.forEach(p=>p.t--);
+    for(const p of c.pipeline) if(p.t<=0) c.inv += p.qty;
+    c.pipeline = c.pipeline.filter(p=>p.t>0);
+    c.payables.forEach(p=>p.t--);
+    for(const p of c.payables) if(p.t<=0) c.cash -= p.amt;
+    c.payables = c.payables.filter(p=>p.t>0);
+  }
+
+  // 3) demand pull, tier 4 down to 0
+  for(let t=4; t>=0; t--){
+    for(const cell of livingTier(t)){
+      if(cell.market){
+        const ret = pickSupplier(cell);
+        const want = cell.demand;
+        asked += want;
+        if(ret && want>0){
+          const sold = Math.min(want, ret.inv);
+          const unitPrice = SELL_PRICE[3] * ret.price;
+          ret.inv -= sold;
+          if(AI.finance && ret.cash < MAX_CASH*.3) ret.cash += sold*unitPrice*.97;  // factoring: instant, 3% fee
+          else ret.cash += sold*unitPrice;
+          ret.lastSold = sold;
+          ret._dIn += want; ret._shp += sold;
+          ret.forecast = .75*ret.forecast + .25*want;
+          const miss = want - sold;
+          ret.cash -= miss * 3;                        // stockout penalty
+          served += sold; cell.served = sold; cell.unmet = miss;
+          if(sold>0 && !twinMode) stepFlows.push({ax:ret.x,ay:ret.y,bx:cell.x,by:cell.y,goods:sold,money:+(sold*unitPrice).toFixed(0),kind:'sale'});
+        } else cell.unmet = want;
+        continue;
+      }
+      // replenishment decision
+      const zSafe = (AI.imarl ? cell.zArms[cell.arm] : 1.0) * mod.safety;
+      const lead = (cell.tier===0 ? cell.lead : 1) + 1;
+      const baseStock = cell.forecast*lead + zSafe*cell.forecast*Math.sqrt(lead);
+      const position = cell.inv + cell.pipeline.reduce((s,p)=>s+p.qty,0);
+      let orderQty = Math.max(0, Math.round(baseStock - position + cell.backlog));
+
+      // DRL scheduler: smooth factory-bound orders
+      if(AI.drlSched && cell.tier===2 && L.factoryCap)
+        orderQty = Math.min(orderQty, Math.round(cell.forecast*1.2), L.factoryCap);
+      orderQty = Math.round(orderQty * mod.batchCap);
+      cell.lastOrdered = orderQty;
+      if(cell.tier>0) upstreamOrders += (cell.tier===1 ? orderQty : 0);
+
+      if(orderQty<=0) continue;
+      if(cell.tier===0){
+        const qty = Math.min(orderQty, 40);
+        payFor(cell, qty*cell.cost);
+        cell.pipeline.push({qty, t:cell.lead});
+        if(qty>0 && !twinMode) stepFlows.push({ax:-1,ay:cell.y,bx:cell.x,by:cell.y,goods:qty,money:+(qty*cell.cost).toFixed(0),kind:'source'});
+        continue;
+      }
+      const sup = pickSupplier(cell);
+      if(!sup) continue;
+      sup.reliab.asked += orderQty;
+      sup._dIn += orderQty;
+      // factory capacity constraint (seller side, when supplier is a factory)
+      let avail = sup.inv;
+      if(L.factoryCap && sup.tier===1){
+        avail = Math.min(avail, Math.max(0, L.factoryCap - (sup.shippedThisTick||0)));
+      }
+      const sold = Math.min(orderQty, avail);
+      if(sold>0){
+        sup.inv -= sold; sup.shippedThisTick = (sup.shippedThisTick||0)+sold;
+        sup.cash += sold * SELL_PRICE[sup.tier];
+        sup.lastSold = sold; sup.reliab.filled += sold; sup._shp += sold;
+        sup.forecast = .75*sup.forecast + .25*orderQty;
+        let cost = sold * BUY_COST[cell.tier];
+        if(L.spatial) cost += sold * .08 * dist(cell,sup);           // freight
+        payFor(cell, cost);
+        cell.pipeline.push({qty:sold, t: cell.tier===2 && L.factoryCap ? 2 : lead-1 || 1});
+        tradeLanes.push([sup, cell, sold]);
+        if(!twinMode) stepFlows.push({ax:sup.x,ay:sup.y,bx:cell.x,by:cell.y,goods:sold,money:+cost.toFixed(0),kind:'trade'});
+      }
+      const miss = orderQty - sold;
+      if(miss>0){
+        if(L.factoryCap && sup.tier===1){ sup.backlog = Math.min(sup.backlog+miss, 60); cell.backlog = Math.min(cell.backlog+Math.round(miss*.5), 40); }
+        sup.cash -= miss * 1.5;
+      } else cell.backlog = Math.max(0, cell.backlog - sold);
+    }
+  }
+  for(const c of cells){ c.shippedThisTick = 0; if(c.backlog>0) c.backlog = Math.max(0, c.backlog-2); }
+
+  // 4) MARL dynamic pricing (retail tier)
+  if(AI.pricing){
+    for(const r of livingTier(3)){
+      const target = r.forecast*2;
+      if(r.inv > Math.max(CAPACITY*.8, target*2)) r.price = Math.max(.7, r.price-.05);
+      else if(r.inv < target*.5) r.price = Math.min(1.3, r.price+.05);
+      else r.price += (1 - r.price)*.1;
+      if(AI.orchestrate) r.price = Math.min(1.35, Math.max(.65, r.price + (CEO.profit-.5)*.02));
+    }
+  }
+
+  // 5) costs, learning, life & death, reproduction
+  for(const cell of cells){
+    if(cell.market || !cell.alive) continue;
+    const before = cell.cashPrev;
+    let hold = cell.inv * L.holdRate * BUY_COST[cell.tier];
+    if(cell.inv > CAPACITY) hold += (cell.inv-CAPACITY) * L.holdRate * BUY_COST[cell.tier] * 6;
+    if(AI.orchestrate) hold *= (1 - CEO.sust*.25);     // sustainability: less waste
+    cell.cash -= hold + L.fixedCost;
+
+    if(AI.imarl){
+      const reward = cell.cash - before;
+      cell.counts[cell.arm]++;
+      cell.q[cell.arm] += (reward - cell.q[cell.arm]) / Math.min(cell.counts[cell.arm],30);
+      cell.arm = Math.random()<cell.eps ? Math.floor(Math.random()*5) : cell.q.indexOf(Math.max(...cell.q));
+    }
+    cell.cashPrev = cell.cash;
+
+    if(cell.cash <= 0){ cell.alive=false; deaths++; continue; }
+    if(cell.cash >= MAX_CASH){ cell.streak++; cell.cash = MAX_CASH; } else cell.streak = 0;
+    if(cell.streak >= 5 && L.n >= 3){
+      const spot = emptyAdjacent(cell);
+      if(spot){
+        const ch = makeCell(cell.tier, spot[0], spot[1]);
+        ch.cash=120; ch.forecast=cell.forecast; ch.q=[...cell.q]; ch.arm=cell.arm;
+        cell.cash -= 120; cell.streak = 0;
+        cells.push(ch); grid[spot[0]+','+spot[1]] = ch; birthsThisTick++;
+      }
+    }
+  }
+
+  // 6) KPIs + win/lose
+  histDemand.push(totalDemand); histOrders.push(upstreamOrders);
+  let wc=0, alive=0;
+  for(const c of cells) if(c.alive && !c.market){ wc+=c.cash; alive++; }
+  histWC.push(wc);
+  fillWindow.push([served,asked]);
+  if(histDemand.length>120){histDemand.shift();histOrders.shift();histWC.shift();}
+  if(fillWindow.length>20) fillWindow.shift();
+
+  const tierDead = [0,1,2,3].some(t=>livingTier(t).length===0);
+  if(wc>0 && !tierDead) LM.surviveStreak++; else LM.surviveStreak = 0;
+  if(!twinMode){
+    if(!LM.cleared && LM.surviveStreak >= goalTicks && tick >= goalTicks){
+      LM.cleared = true;
+      LM.unlocked = Math.max(LM.unlocked, Math.min(10, LM.idx+2));
+      showCleared();                       // non-forcing: player chooses when to advance
+    } else if(tierDead || alive===0){
+      endLevel(false);
+    }
+  }
+
+  if(!twinMode){
+    const sd=stdev(histDemand.slice(-60)), so=stdev(histOrders.slice(-60));
+    lastTick = {
+      tick, demand: totalDemand, orders: upstreamOrders, asked, served,
+      fill: asked ? served/asked : 1, wc, wcDelta: wc-wc0, alive,
+      deathsThisTick: deaths-deaths0, birthsThisTick,
+      bullwhip: sd>.01 ? so/sd : null, streak: LM.surviveStreak,
+      backlogged: cells.filter(c=>c.alive&&!c.market&&c.backlog>0).length,
+      overstock: cells.filter(c=>c.alive&&!c.market&&c.inv>CAPACITY).length,
+      lowCash: cells.filter(c=>c.alive&&!c.market&&c.cash<MAX_CASH*.15).length,
+    };
+    if(!explainBack.classList.contains('hidden')) renderExplain();
+    if(showFlows) updateFlowInfo();
+    // Observatory (Project 4): per-node trace record; a dying node is logged once more so
+    // the failure tick (cash <= 0) is present in the export, then never again.
+    for(const c of cells){
+      if(c.market || (!c.alive && c._deadLogged)) continue;
+      if(!c.alive) c._deadLogged = true;
+      traceLog.push({
+        tick, node_id: TIERS[c.tier]+'_'+c.x+'_'+c.y, role: TIERS[c.tier].toLowerCase(),
+        alive: c.alive,
+        cash:+c.cash.toFixed(2), inv:+c.inv.toFixed(2), forecast:+c.forecast.toFixed(2),
+        pipeline: c.pipeline.reduce((s,p)=>s+p.qty,0), backlog: c.backlog,
+        order_placed: c.lastOrdered||0, demand_in: c._dIn||0, shipped: c._shp||0,
+        capacity: CAPACITY, lead_time: (c.tier===0? c.lead:1)+1, max_cash: MAX_CASH,
+      });
+    }
+    traceKPIs.push({tick, bullwhip: lastTick.bullwhip, fill:+lastTick.fill.toFixed(4),
+      wc: Math.round(wc), alive, deaths_this_tick: lastTick.deathsThisTick});
+  }
+  updateKPIs(wc, alive);
+  updateProgress();
+  if(AI.forecast || AI.gnn) buildAIPanel(true);
+}
+
+function payFor(cell, amt){
+  // Finance agent: stretch payables when cash-poor
+  if(AI.finance && cell.cash < MAX_CASH*.3){ cell.payables.push({amt: amt*1.02, t:3}); }
+  else cell.cash -= amt;
+}
+function emptyAdjacent(cell){
+  const opts=[[0,1],[0,-1],[1,0],[-1,0]].map(([dx,dy])=>[cell.x+dx,cell.y+dy])
+    .filter(([x,y])=>x>=0&&x<L.cols&&y>=0&&y<L.rows&&!grid[x+','+y]);
+  return opts.length? opts[Math.floor(Math.random()*opts.length)] : null;
+}
+
+/* ------------------------- UNDO ------------------------- */
+function undoStep(){
+  if(LM.state !== 'running' || !tickHistory.length) return;
+  const snap = tickHistory.pop();
+  cells = snap.cells;
+  grid = {}; for(const c of cells) grid[c.x+','+c.y] = c;
+  tick = snap.tick; deaths = snap.deaths;
+  histDemand = snap.histDemand; histOrders = snap.histOrders; histWC = snap.histWC;
+  fillWindow = snap.fillWindow; demandHist = snap.demandHist;
+  LM.surviveStreak = snap.streak;
+  running = false;
+  const wc = cells.reduce((s,c)=>s+(c.alive&&!c.market?c.cash:0),0);
+  const alive = cells.filter(c=>c.alive&&!c.market).length;
+  updateKPIs(wc, alive);
+  updateProgress();
+  draw();
+}
+
+/* ------------------------- DIGITAL TWIN ------------------------- */
+let twinMode = false;
+function runTwin(){
+  const snapshot = { cells: JSON.parse(JSON.stringify(cells)), grid, tick, deaths,
+    histDemand:[...histDemand], histOrders:[...histOrders], histWC:[...histWC],
+    fillWindow:[...fillWindow], demandHist:[...demandHist], streak: LM.surviveStreak };
+  const wasRunning = running; running = false;
+  const wc0 = cells.filter(c=>c.alive&&!c.market).reduce((s,c)=>s+c.cash,0);
+  const alive0 = cells.filter(c=>c.alive&&!c.market).length;
+  const savedState = LM.state;
+  twinMode = true;
+  for(let i=0;i<10;i++){ if(LM.state==='running') step(); }
+  twinMode = false;
+  const wc1 = cells.filter(c=>c.alive&&!c.market).reduce((s,c)=>s+c.cash,0);
+  const alive1 = cells.filter(c=>c.alive&&!c.market).length;
+  // restore reality
+  cells = snapshot.cells;
+  grid = {}; for(const c of cells) grid[c.x+','+c.y] = c;
+  tick = snapshot.tick; deaths = snapshot.deaths;
+  histDemand = snapshot.histDemand; histOrders = snapshot.histOrders; histWC = snapshot.histWC;
+  fillWindow = snapshot.fillWindow; demandHist = snapshot.demandHist;
+  LM.state = savedState; LM.surviveStreak = snapshot.streak;
+  running = wasRunning;
+  const d = wc1-wc0;
+  document.getElementById('twinOut').innerHTML =
+    `🔮 <b>Twin projection (+10 ticks):</b><br>Working capital: ${d>=0?'+':''}$${Math.round(d)}<br>` +
+    `Projected node losses: <b style="color:${alive1<alive0?'var(--red)':'var(--green)'}">${alive0-alive1}</b>` +
+    (alive1<alive0 ? '<br>⚠️ Reroute now: click empty cells near the gap to rebuild.' : '<br>✅ Network absorbs the shock.');
+}
+
+/* ------------------------- LEVEL MANAGER UI ------------------------- */
+function showInterstitial(){
+  LM.state='interstitial'; running=false;
+  document.getElementById('btnPlay').textContent='▶ Play';
+  const m = LEVELS[LM.idx];
+  document.getElementById('mLvl').textContent = `LEVEL ${m.n} OF 10`;
+  document.getElementById('mTitle').textContent = m.title;
+  document.getElementById('mScm').innerHTML = m.scm;
+  document.getElementById('mAi').innerHTML = m.aiTxt;
+  document.getElementById('mGoal').innerHTML = `🎯 Goal: survive <b>${goalTicks} consecutive ticks</b> with positive total Working Capital and every tier still alive.`;
+  document.getElementById('mStart').textContent = 'Start Level ▶';
+  document.getElementById('mStay').classList.add('hidden');
+  document.getElementById('mStart').onclick = ()=>{
+    document.getElementById('modalBack').classList.add('hidden');
+    LM.state='running'; running=false;              // start PAUSED — player steps manually
+    document.getElementById('btnPlay').textContent='Auto-play';
+  };
+  document.getElementById('modalBack').classList.remove('hidden');
+}
+function endLevel(won){
+  LM.state = won?'won':'lost'; running=false;
+  if(won) LM.unlocked = Math.max(LM.unlocked, Math.min(10, LM.idx+2));
+  const m = LEVELS[LM.idx];
+  document.getElementById('mLvl').textContent = won?'LEVEL COMPLETE':'LEVEL FAILED';
+  document.getElementById('mTitle').textContent = won
+    ? `✅ ${m.title} — survived!`
+    : `💀 ${m.title} — the chain collapsed`;
+  document.getElementById('mScm').innerHTML = won
+    ? `You kept working capital positive for ${goalTicks} straight ticks. ${LM.idx<9?'The next level adds a new layer of real-world complexity.':''}`
+    : `A whole tier went bankrupt or total working capital hit zero. Study which color died first — that tier's economics were your weak link.`;
+  document.getElementById('mAi').innerHTML = won && LM.idx<9
+    ? `Unlocking next: <b>${LEVELS[LM.idx+1].title}</b>`
+    : (won ? `<b>🏆 CAMPAIGN COMPLETE.</b> You have graduated from planner to CEO of an autonomous enterprise.` : `Tip: turn every unlocked AI tool ON, slow the speed down, and watch the toolbox metrics.`);
+  const btn = document.getElementById('mStart');
+  if(won && LM.idx<9){ btn.textContent='Next Level ▶'; btn.onclick=()=>{ buildLevel(LM.idx+1); showInterstitial(); }; }
+  else if(won){ btn.textContent='Play Again from Level 1'; btn.onclick=()=>{ buildLevel(0); showInterstitial(); }; }
+  else { btn.textContent='Retry Level ↺'; btn.onclick=()=>{ hideFailPill(); buildLevel(LM.idx); showInterstitial(); }; }
+  const stay = document.getElementById('mStay');
+  if(!won){
+    // Let the player minimize the popup to study the board (why the chain collapsed) before retrying.
+    stay.textContent='🔍 Inspect the board first (minimize)';
+    stay.classList.remove('hidden');
+    stay.onclick = ()=>{
+      document.getElementById('modalBack').classList.add('hidden');
+      document.getElementById('failPill').classList.remove('hidden');
+    };
+  } else stay.classList.add('hidden');
+  document.getElementById('failPill').classList.add('hidden');
+  document.getElementById('modalBack').classList.remove('hidden');
+}
+function hideFailPill(){ document.getElementById('failPill').classList.add('hidden'); }
+
+// Goal reached — congratulate and UNLOCK the next level, but let the player decide when to advance.
+function showCleared(){
+  running=false;                                  // pause so the popup isn't missed; state stays 'running'
+  document.getElementById('btnPlay').textContent='Auto-play';
+  const next = LM.idx+2;
+  document.getElementById('mLvl').textContent = 'GOAL REACHED 🎉';
+  document.getElementById('mTitle').textContent = `Level ${L.n} cleared — you survived ${goalTicks} ticks!`;
+  document.getElementById('mScm').innerHTML = LM.idx<9
+    ? `<b>Level ${next} is now unlocked.</b> But there's no rush — you can keep running <b>${L.title}</b> as long as you like to really understand how this part of the supply chain behaves. Advance only when you feel ready.`
+    : `<b>🏆 You've cleared the final level.</b> You can keep orchestrating this autonomous enterprise, or replay any level from the ☰ Levels menu.`;
+  document.getElementById('mAi').innerHTML = LM.idx<9
+    ? `Try before you move on: toggle the AI tools on and off, turn on <b>🔀 Flow arrows</b>, and step one tick at a time to watch goods and money move.`
+    : `Every AI subsystem from levels 2–9 is running together here under your CEO sliders.`;
+  const btn = document.getElementById('mStart');
+  const stay = document.getElementById('mStay');
+  if(LM.idx<9){
+    btn.textContent = `Go to Level ${next} ▶`;
+    btn.onclick = ()=>{ document.getElementById('modalBack').classList.add('hidden'); buildLevel(LM.idx+1); showInterstitial(); };
+    stay.classList.remove('hidden');
+    stay.textContent = `Keep playing Level ${L.n} ↺`;
+    stay.onclick = ()=>{ document.getElementById('modalBack').classList.add('hidden'); };  // stays in 'running' state
+    document.getElementById('btnNext').classList.remove('hidden');   // persistent advance button in header
+  } else {
+    btn.textContent = 'Keep playing ↺';
+    btn.onclick = ()=>{ document.getElementById('modalBack').classList.add('hidden'); };
+    stay.classList.add('hidden');
+  }
+  document.getElementById('modalBack').classList.remove('hidden');
+}
+function updateProgress(){
+  document.getElementById('progressFill').style.width = Math.min(100, LM.surviveStreak/goalTicks*100)+'%';
+  document.getElementById('progressText').textContent = `Survive ${Math.min(LM.surviveStreak,goalTicks)} / ${goalTicks} ticks`;
+}
+/* Bottom live-metrics bar: 5 columns, one per role (Supplier·Factory·Warehouse·Retailer·Market),
+   laid out to align with the canvas tier bands above. Every living node of a role stacks in
+   that role's column; when a node dies its card disappears. On big networks (mega level) each
+   column collapses to a single per-tier aggregate card so it stays readable. */
+function updateBanner(){
+  const bar = document.getElementById('metricsBar');
+
+  const fmtCard = (name, tint, rows) =>
+    `<div class="nodeCard" style="border-top:2px solid ${tint}">
+       <div class="nName" style="color:${tint}">${name}</div>${rows}</div>`;
+  const row = (label, val, cls='') => `<div class="m"><span>${label}</span><b class="${cls}">${val}</b></div>`;
+
+  // one bucket of card HTML per tier/role column (index 0..4 = Supplier..Market, left→right)
+  const cols = [[],[],[],[],[]];
+
+  if(cells.length <= 30){
+    const tierCount = [0,0,0,0,0];
+    for(const c of cells){
+      const idx = ++tierCount[c.tier];         // stable per-role numbering, kept even across deaths
+      if(!c.alive) continue;                   // dead node → its card disappears from the column
+      const name = `${TIERS[c.tier]} ${idx}`;
+      if(c.market){
+        cols[4].push(fmtCard(name, TIER_TINT[4],
+          row('🛒 demand', c.demand + '/t') +
+          row('✅ served', c.served) +
+          row('❌ unmet', c.unmet, c.unmet>0?'warn':'')));
+        continue;
+      }
+      const pipe = c.pipeline.reduce((s,p)=>s+p.qty,0);
+      const cashCls = c.cash < MAX_CASH*.15 ? 'warn' : '';
+      const invCls  = c.inv > CAPACITY ? 'caution' : (c.inv < c.forecast*.5 ? 'warn' : '');
+      cols[c.tier].push(fmtCard(name, TIER_TINT[c.tier],
+        row('💰 cash', '$'+Math.round(c.cash), cashCls) +
+        row('📦 inv', Math.round(c.inv)+' / '+CAPACITY + (c.backlog?' ⏳'+c.backlog:''), invCls) +
+        row('🔮 forecast', c.forecast.toFixed(1)+'/t') +
+        row('🚚 pipeline', pipe)));
+    }
+  } else {
+    // aggregate per tier for large networks — one card per column
+    for(let t=0;t<5;t++){
+      const g = cells.filter(c=>c.tier===t), alive = g.filter(c=>c.alive);
+      if(!g.length) continue;
+      if(t===4){
+        cols[4].push(fmtCard(`Markets ×${alive.length}`, TIER_TINT[4],
+          row('🛒 demand', alive.reduce((s,c)=>s+c.demand,0)+'/t') +
+          row('❌ unmet', alive.reduce((s,c)=>s+c.unmet,0), alive.some(c=>c.unmet>0)?'warn':'')));
+        continue;
+      }
+      const cash=alive.reduce((s,c)=>s+c.cash,0), inv=alive.reduce((s,c)=>s+c.inv,0);
+      const fc=alive.reduce((s,c)=>s+c.forecast,0), pipe=alive.reduce((s,c)=>s+c.pipeline.reduce((x,p)=>x+p.qty,0),0);
+      cols[t].push(fmtCard(`${TIERS[t]}s ${alive.length}/${g.length} alive`, TIER_TINT[t],
+        row('💰 cash', '$'+Math.round(cash)) +
+        row('📦 inv', Math.round(inv)+' / '+g.length*CAPACITY) +
+        row('🔮 forecast', fc.toFixed(1)+'/t') +
+        row('🚚 pipeline', pipe)));
+    }
+  }
+
+  const colHtml = cols.map((cards,t)=>
+    `<div class="tierCol">
+       <div class="tierHead" style="color:${TIER_TINT[t]};border-bottom:2px solid ${TIER_TINT[t]}">${TIERS[t]}</div>
+       ${cards.join('') || '<div class="tierEmpty">—</div>'}
+     </div>`).join('');
+
+  bar.innerHTML =
+    `<div class="metricsTitle"><b>L${L.n} · ${L.title}</b><span>Live metrics per node — 💰 cash · 📦 inventory · 🔮 forecast · 🚚 pipeline (in transit) · columns align with the roles above</span></div>
+     <div class="tierGrid">${colHtml}</div>`;
+}
+
+/* ------------------------- LEVEL SELECT MENU ------------------------- */
+const menuBack = document.getElementById('menuBack');
+function openMenu(){
+  const list = document.getElementById('menuList');
+  list.innerHTML = LEVELS.map((m,i)=>{
+    const unlocked = (i+1) <= LM.unlocked;
+    const isCur = i === LM.idx;
+    return `<div data-lvl="${i}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--border);border-radius:7px;
+      ${isCur?'border-color:var(--blue);background:#3b82f611;':''}${unlocked?'cursor:pointer;':'opacity:.4;'}">
+      <span style="font-size:18px;width:26px">${unlocked?(isCur?'▶':'✓') :'🔒'}</span>
+      <div style="flex:1">
+        <div style="font-size:13.5px;font-weight:600">Level ${m.n} — ${m.title}</div>
+        <div style="font-size:11px;color:var(--dim)">Survive ${10*m.n} ticks${unlocked?'':' · locked'}</div>
+      </div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('div[data-lvl]').forEach(d=>{
+    const i = +d.dataset.lvl;
+    if((i+1) <= LM.unlocked) d.onclick = ()=>{ menuBack.classList.add('hidden'); buildLevel(i); showInterstitial(); };
+  });
+  menuBack.classList.remove('hidden');
+}
+document.getElementById('btnMenu').onclick = openMenu;
+document.getElementById('menuClose').onclick = ()=>menuBack.classList.add('hidden');
+document.getElementById('btnNext').onclick = ()=>{ if(LM.idx<9){ buildLevel(LM.idx+1); showInterstitial(); } };
+document.getElementById('btnTrace').onclick = ()=>{
+  const payload = { meta:{ source:'game', level:L.n, title:L.title, ticks_run:tick,
+      capacity:CAPACITY, max_cash:MAX_CASH, exported:new Date().toISOString() },
+    ticks: traceLog, kpis: traceKPIs };
+  const blob = new Blob([JSON.stringify(payload)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `trace_L${L.n}_t${tick}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* ------------------------- FLOW-ARROWS TOGGLE ------------------------- */
+document.getElementById('btnFlow').onclick = ()=>{
+  showFlows = !showFlows;
+  const b = document.getElementById('btnFlow');
+  b.textContent = '🔀 Flow arrows: ' + (showFlows?'ON':'OFF');
+  b.classList.toggle('on', showFlows);
+  document.getElementById('flowInfo').classList.toggle('hidden', !showFlows);
+  if(showFlows) updateFlowInfo();
+};
+function updateFlowInfo(){
+  const fi = document.getElementById('flowInfo');
+  if(!showFlows) return;
+  if(!lastTick){ fi.innerHTML = `<b style="color:#22d3ee">Flow view ON</b><br><span style="color:var(--dim)">Press ▶ Step to see goods and money move.</span>`; return; }
+  const goodsMoved = stepFlows.reduce((s,f)=>s+f.goods,0);
+  const moneyMoved = stepFlows.reduce((s,f)=>s+f.money,0);
+  fi.innerHTML = `<b style="color:#22d3ee">Generation ${lastTick.tick} — flows</b><br>
+    <span style="color:#38bdf8">▶ goods moved:</span> <b>${goodsMoved} units</b> in ${stepFlows.length} shipments<br>
+    <span style="color:#fbbf24">▶ money moved:</span> <b>$${moneyMoved.toLocaleString()}</b><br>
+    <span style="color:var(--dim);font-size:11px">Blue arrows = goods flowing right · Gold = payment flowing back</span>`;
+}
+
+/* ------------------------- EXPLAIN THIS GENERATION ------------------------- */
+const explainBack = document.getElementById('explainBack');
+function aiActiveList(){
+  const names = {forecast:'📈 Demand Forecasting',imarl:'🧠 IMARL stock optimization',gnn:'🕸️ GNN supplier routing',
+    drlSched:'⚙️ DRL production scheduler',twin:'🔮 Digital Twin',pricing:'🏷️ MARL dynamic pricing',
+    finance:'💳 Finance Agent',logistics:'🚚 Logistics agents',orchestrate:'👔 Cognitive orchestration'};
+  return Object.keys(names).filter(k=>AI[k]).map(k=>names[k]);
+}
+function renderExplain(){
+  const body = document.getElementById('explainBody');
+  if(!lastTick){
+    body.innerHTML = `<p>No generation has run yet on <b>Level ${L.n} — ${L.title}</b>.</p>
+      <p style="color:var(--dim);margin-top:8px">Press <b>▶ Step one more tick</b> below to advance the simulation by exactly one generation, then read the play-by-play of what every part of the supply chain did.</p>`;
+    return;
+  }
+  const t = lastTick, fillPct = Math.round(t.fill*100);
+  const money = v => (v>=0?'+':'−')+'$'+Math.abs(Math.round(v));
+  const steps = [];
+  steps.push(`<b>1 · 🛒 The customers placed orders.</b> The Market (pink) generated <b>${t.demand} units</b> of demand this tick.` +
+    (L.demand.type==='fixed' ? ' Demand is fixed here so you can learn the flow without noise.'
+     : L.demand.elastic ? ' Demand is <i>elastic</i>: when retailers cut prices, customers buy more.'
+     : ` It swings randomly between ${L.demand.min} and ${L.demand.max}, which is what creates the bullwhip effect upstream.`));
+  steps.push(`<b>2 · 🏪 Retailers tried to fulfill it.</b> Across the chain, customers asked for <b>${t.asked}</b> units and received <b>${t.served}</b> — a <b style="color:${fillPct>=90?'var(--green)':fillPct>=60?'var(--yellow)':'var(--red)'}">${fillPct}% fill rate</b>. ` +
+    (t.asked-t.served>0 ? `${t.asked-t.served} units were stockouts — each one costs the retailer a cash penalty (lost sale + lost goodwill).` : `No stockouts — every customer was served.`));
+  steps.push(`<b>3 · 🔁 Each tier re-ordered from its supplier upstream.</b> The tiers pull right-to-left: retailers order from warehouses, warehouses from factories, factories from suppliers. Total orders reaching the supplier tier this tick: <b>${t.orders} units</b>.` +
+    (t.bullwhip!==null ? ` The <b>bullwhip ratio is ${t.bullwhip.toFixed(2)}×</b> — orders upstream are ${t.bullwhip>1.3?'swinging much wider than':t.bullwhip>1.05?'a bit wider than':'about as wide as'} real demand.` : ''));
+  steps.push(`<b>4 · 💰 Money moved (the financial flow).</b> Selling adds cash; buying goods, holding inventory, and fixed operating costs all subtract it. Net change in total Working Capital this generation: <b style="color:${t.wcDelta>=0?'var(--green)':'var(--red)'}">${money(t.wcDelta)}</b>, leaving <b>$${Math.round(t.wc).toLocaleString()}</b> across ${t.alive} living nodes.`);
+  let health = `<b>5 · ❤️ Life &amp; death check.</b> `;
+  health += t.overstock ? `${t.overstock} node(s) are <span style="color:var(--yellow)">overstocked</span> (paying heavy holding costs). ` : '';
+  health += t.backlogged ? `${t.backlogged} node(s) have <span style="color:var(--red)">backlogs</span> from hitting a capacity limit. ` : '';
+  health += t.lowCash ? `${t.lowCash} node(s) are <span style="color:var(--red)">near bankruptcy</span>. ` : '';
+  health += t.deathsThisTick ? `<b style="color:var(--red)">${t.deathsThisTick} node(s) died</b> this tick. ` : '';
+  health += t.birthsThisTick ? `<b style="color:var(--green)">${t.birthsThisTick} new facility was born</b> (a node held max cash 5 ticks and reinvested). ` : '';
+  if(!t.overstock && !t.backlogged && !t.lowCash && !t.deathsThisTick && !t.birthsThisTick) health += `Everything is healthy and balanced right now.`;
+  steps.push(health);
+  const ais = aiActiveList();
+  steps.push(`<b>6 · 🤖 What the AI did.</b> ` + (ais.length
+    ? `Active this level: ${ais.join(', ')}. These agents are quietly setting order sizes, routes, prices, and payment timing so you don't have to — that's the whole point of applying AI to supply chains.`
+    : `No AI is active on Level 1 — <i>you</i> are the supply chain planner. Notice how hard it is to keep every tier balanced by hand. Later levels hand this work to AI agents.`));
+
+  body.innerHTML =
+    `<div style="background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:10px 12px;margin-bottom:12px;font-size:12.5px">
+       <b>Generation ${t.tick}</b> of Level ${L.n} · Survival progress: <b>${Math.min(t.streak,goalTicks)}/${goalTicks} ticks</b>
+     </div>` +
+    steps.map(s=>`<p style="margin-bottom:11px">${s}</p>`).join('');
+}
+function openExplain(){ renderExplain(); explainBack.classList.remove('hidden'); }
+document.getElementById('btnExplain').onclick = openExplain;
+document.getElementById('explainClose').onclick = ()=>explainBack.classList.add('hidden');
+document.getElementById('explainStep').onclick = ()=>{ if(LM.state==='running'){ step(); draw(); } renderExplain(); };
+
+/* ------------------------- AI TOOLBOX PANEL ------------------------- */
+function buildAIPanel(refreshOnly){
+  const el = document.getElementById('aiPanel');
+  const a = L.ai;
+  if(!Object.keys(a).length){ el.innerHTML = '<em style="font-size:12px;color:var(--dim)">No AI unlocked yet — manual mode. Feel the pain first.</em>'; return; }
+  let html = '';
+  const toggle = (key,label)=> `<div class="toggleRow"><span>${label}</span><button data-ai="${key}" class="${AI[key]?'on':''}">${AI[key]?'ON':'OFF'}</button></div>`;
+  if(a.forecast){
+    const f = forecastNext3();
+    html += `<div style="font-size:12px;padding:4px 0">📈 <b>AI Forecast</b> — next 3 ticks:<br><span style="color:var(--blue);font-size:15px;font-weight:600">${f.map(v=>v.toFixed(1)).join(' · ')}</span> <span style="color:var(--dim)">units/tick</span></div>`;
+  }
+  if(a.imarl) html += toggle('imarl','🧠 IMARL auto stock levels');
+  if(a.gnn){
+    const sc = gnnScores();
+    html += `<div style="font-size:12px;padding:4px 0 2px"><b>🕸️ GNN Supplier Map</b> (lower score = better)</div>`;
+    sc.forEach((r,i)=> html += `<div class="gnnRow ${i===0?'best':''}"><span>${r.s.name||'Supplier'}</span><span>rel ${(r.rel*100).toFixed(0)}% · lead ${r.s.lead}t · <b>${r.score.toFixed(1)}</b>${i===0?' ⭐':''}</span></div>`);
+    html += toggle('gnn','Follow GNN route');
+  }
+  if(a.drlSched) html += toggle('drlSched','⚙️ DRL production scheduler');
+  if(a.twin) html += `<div class="toggleRow"><span>🔮 Digital Twin</span><button id="btnTwin" style="flex:none;width:110px">Run Sim Twin</button></div><div id="twinOut" style="font-size:11.5px;line-height:1.5;color:var(--dim);padding:4px 0"></div>`;
+  if(a.pricing) html += toggle('pricing','🏷️ MARL dynamic pricing');
+  if(a.finance) html += toggle('finance','💳 Finance Agent (WC mgmt)');
+  if(a.logistics) html += toggle('logistics','🚚 Logistics route agents');
+  if(a.orchestrate) html += `<div style="font-size:12px;color:var(--dim);padding:4px 0">👔 All agents coordinated. Govern with the CEO sliders below.</div>`;
+  const prevTwin = document.getElementById('twinOut');
+  const twinTxt = prevTwin ? prevTwin.innerHTML : '';
+  el.innerHTML = html;
+  if(twinTxt && document.getElementById('twinOut')) document.getElementById('twinOut').innerHTML = twinTxt;
+  el.querySelectorAll('button[data-ai]').forEach(b=>{
+    b.onclick = ()=>{ AI[b.dataset.ai] = !AI[b.dataset.ai]; buildAIPanel(); };
+  });
+  const bt = document.getElementById('btnTwin');
+  if(bt) bt.onclick = runTwin;
+}
+
+/* ------------------------- RENDERING ------------------------- */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let flash = null;
+function healthColor(c){
+  if(c.market) return '#f472b6';
+  if(c.cash/MAX_CASH < .15) return '#ef4444';
+  if(c.inv > CAPACITY || c.inv < c.forecast*.5) return '#eab308';
+  return '#22c55e';
+}
+function draw(){
+  const W=cv.width, H=cv.height, w=W/L.cols, h=H/L.rows;
+  ctx.fillStyle='#0b0b12'; ctx.fillRect(0,0,W,H);
+  // tier bands (hint only on non-spatial levels)
+  if(!L.spatial){
+    const bands=[[0,5],[5,10],[10,15],[15,20],[20,25]];
+    bands.forEach((b,t)=>{ ctx.fillStyle=TIER_TINT[t]+'0d'; ctx.fillRect(b[0]/25*W,0,(b[1]-b[0])/25*W,H); });
+  }
+  // trade lanes
+  ctx.lineWidth = 1;
+  for(const [s,b,qty] of tradeLanes){
+    ctx.strokeStyle = TIER_TINT[s.tier]+'66';
+    ctx.lineWidth = Math.min(3, .5+qty*.1);
+    ctx.beginPath();
+    ctx.moveTo((s.x+.5)*w,(s.y+.5)*h); ctx.lineTo((b.x+.5)*w,(b.y+.5)*h);
+    ctx.stroke();
+  }
+  for(const c of cells){
+    const x=c.x*w, y=c.y*h;
+    if(!c.alive){ ctx.fillStyle='#000'; ctx.fillRect(x+1,y+1,w-2,h-2);
+      ctx.strokeStyle='#2a2a3e'; ctx.strokeRect(x+1,y+1,w-2,h-2); continue; }
+    if(c.market){
+      ctx.fillStyle='#f472b6'; ctx.globalAlpha=.25+.6*Math.min(1,c.demand/8);
+      ctx.fillRect(x+1,y+1,w-2,h-2); ctx.globalAlpha=1;
+      if(c.unmet>0){ ctx.strokeStyle='#ef4444'; ctx.lineWidth=2; ctx.strokeRect(x+2,y+2,w-4,h-4); }
+      continue;
+    }
+    const col = healthColor(c);
+    ctx.fillStyle=col; ctx.globalAlpha=.26; ctx.fillRect(x+1,y+1,w-2,h-2); ctx.globalAlpha=1;
+    const fill=Math.min(1,c.inv/CAPACITY);
+    ctx.fillStyle=col; ctx.fillRect(x+4, y+h-5-(h-9)*fill, w-8, (h-9)*fill);
+    ctx.strokeStyle=TIER_TINT[c.tier]; ctx.lineWidth=1; ctx.strokeRect(x+1,y+1,w-2,h-2);
+    if(c.cash<MAX_CASH*.15){ ctx.strokeStyle='#ef4444'; ctx.lineWidth=1.5; ctx.strokeRect(x+2,y+2,w-4,h-4); }
+    if(c.backlog>0){ ctx.fillStyle='#ef4444'; ctx.font=`${Math.max(9,h*.28)}px sans-serif`; ctx.fillText('⏳', x+3, y+12); }
+    if(AI.pricing && c.tier===3 && Math.abs(c.price-1)>.02){
+      ctx.fillStyle = c.price<1 ? '#22c55e' : '#eab308';
+      ctx.font=`bold ${Math.max(9,h*.26)}px sans-serif`;
+      ctx.fillText((c.price<1?'-':'+')+Math.abs(Math.round((c.price-1)*100))+'%', x+2, y-2 < 0 ? y+10 : y-2);
+    }
+  }
+  if(showFlows) drawFlows(w,h);
+  updateBanner();   // refresh the bottom per-node metrics bar every frame
+  if(flash && flash.t>0){
+    flash.t--;
+    ctx.fillStyle='#ef4444'; ctx.font='bold 14px sans-serif';
+    ctx.fillText(flash.txt, Math.min(flash.x*w, W-130), flash.y*h+h/2);
+  }
+}
+
+// Draw an arrowhead-tipped line from (x1,y1) to (x2,y2)
+function arrow(x1,y1,x2,y2,color,width){
+  ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=width;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  const ang=Math.atan2(y2-y1,x2-x1), s=6+width;
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-s*Math.cos(ang-.4), y2-s*Math.sin(ang-.4));
+  ctx.lineTo(x2-s*Math.cos(ang+.4), y2-s*Math.sin(ang+.4));
+  ctx.closePath(); ctx.fill();
+}
+function drawFlows(w,h){
+  const showLabels = stepFlows.length <= 26;   // avoid clutter on the mega-grid
+  for(const f of stepFlows){
+    const bx=(f.bx+.5)*w, by=(f.by+.5)*h;
+    const ax = f.ax<0 ? 0 : (f.ax+.5)*w;
+    const ay = (f.ay+.5)*h;
+    // perpendicular offset so goods and money arrows sit on separate rows
+    const dx=bx-ax, dy=by-ay, len=Math.hypot(dx,dy)||1, px=-dy/len*9, py=dx/len*9;
+    // GOODS: physical flow supplier → buyer, LEFT → RIGHT (blue), on the upper row
+    const gx1=ax+dx*.18+px, gy1=ay+dy*.18+py, gx2=ax+dx*.82+px, gy2=ay+dy*.82+py;
+    arrow(gx1,gy1,gx2,gy2,'#38bdf8', Math.min(3,1+f.goods*.15));
+    // MONEY: payment flows back buyer → supplier, RIGHT → LEFT (gold), on the lower row
+    const mx1=bx-dx*.18-px, my1=by-dy*.18-py, mx2=bx-dx*.82-px, my2=by-dy*.82-py;
+    arrow(mx1,my1,mx2,my2,'#fbbf24', 1.5);
+    if(showLabels){
+      ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='#7dd3fc'; ctx.fillText('📦 '+f.goods, (gx1+gx2)/2, (gy1+gy2)/2-13);
+      ctx.fillStyle='#fcd34d'; ctx.fillText('$'+f.money, (mx1+mx2)/2, (my1+my2)/2+3);
+      ctx.textAlign='left';
+    }
+  }
+}
+
+/* ------------------------- DASHBOARD ------------------------- */
+function sparkline(id, seriesList, colors){
+  const el=document.getElementById(id); let html='';
+  const all=seriesList.flat().filter(isFinite);
+  const max=Math.max(1,...all), min=Math.min(0,...all);
+  seriesList.forEach((s,i)=>{
+    if(s.length<2) return;
+    const pts=s.map((v,j)=>`${(j/(s.length-1)*280).toFixed(1)},${(42-(v-min)/(max-min)*40).toFixed(1)}`).join(' ');
+    html+=`<polyline points="${pts}" fill="none" stroke="${colors[i]}" stroke-width="1.5"/>`;
+  });
+  el.innerHTML=html;
+}
+const stdev=a=>{ if(a.length<2)return 0; const m=a.reduce((x,y)=>x+y)/a.length; return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length); };
+function updateKPIs(wc, alive){
+  document.getElementById('kTick').textContent=tick;
+  document.getElementById('kWC').textContent='$'+Math.round(wc).toLocaleString();
+  document.getElementById('kAlive').textContent=alive;
+  document.getElementById('kDeaths').textContent=deaths;
+  const s=fillWindow.reduce((a,[x])=>a+x,0), a=fillWindow.reduce((t,[,x])=>t+x,0);
+  document.getElementById('kFill').textContent=a?Math.round(100*s/a)+'%':'—';
+  const sd=stdev(histDemand.slice(-60)), so=stdev(histOrders.slice(-60));
+  document.getElementById('kBull').textContent=sd>.01?(so/sd).toFixed(2)+'×':'—';
+  sparkline('sparkBull',[histDemand,histOrders],['#f472b6','#3b82f6']);
+  sparkline('sparkWC',[histWC],['#22c55e']);
+}
+
+/* ------------------------- INPUT ------------------------- */
+document.getElementById('btnPlay').onclick=e=>{
+  if(LM.state!=='running') return;
+  running=!running; e.target.textContent=running?'⏸ Pause auto':'Auto-play';
+};
+document.getElementById('btnStep').onclick=()=>{ if(LM.state==='running'){ step(); draw(); } };
+document.getElementById('btnUndo').onclick=undoStep;
+document.getElementById('btnRetry').onclick=()=>{ hideFailPill(); buildLevel(LM.idx); showInterstitial(); };
+document.getElementById('pillReopen').onclick=()=>{ hideFailPill(); document.getElementById('modalBack').classList.remove('hidden'); };
+document.getElementById('pillRetry').onclick=()=>{ hideFailPill(); buildLevel(LM.idx); showInterstitial(); };
+document.getElementById('sSpeed').oninput=e=>{ P.speed=+e.target.value; document.getElementById('vSpeed').textContent=P.speed+' t/s'; };
+[['sProfit','vProfit','profit'],['sResil','vResil','resil'],['sSust','vSust','sust']].forEach(([s,v,k])=>{
+  document.getElementById(s).oninput=e=>{ CEO[k]=+e.target.value/100; document.getElementById(v).textContent=e.target.value+'%'; };
+});
+
+const tip=document.getElementById('tooltip');
+cv.addEventListener('mousemove',e=>{
+  const r=cv.getBoundingClientRect();
+  const gx=Math.floor((e.clientX-r.left)/r.width*L.cols), gy=Math.floor((e.clientY-r.top)/r.height*L.rows);
+  const c=grid[gx+','+gy];
+  if(!c || !c.alive){ tip.style.display='none'; return; }
+  tip.style.display='block';
+  tip.style.left=(e.clientX-r.left+14)+'px'; tip.style.top=(e.clientY-r.top+10)+'px';
+  if(c.market){ tip.innerHTML=`<b style="color:#f472b6">Market</b><br>Demand: ${c.demand} · Served: ${c.served||0} · Unmet: ${c.unmet||0}`; return; }
+  tip.innerHTML=`<b style="color:${TIER_TINT[c.tier]}">${c.name||TIERS[c.tier]}</b><br>
+    💰 Cash: $${c.cash.toFixed(0)} / ${MAX_CASH}<br>
+    📦 Inventory: ${c.inv.toFixed(0)} / ${CAPACITY}${c.backlog?` · ⏳ backlog ${c.backlog}`:''}<br>
+    🔮 Forecast: ${c.forecast.toFixed(1)}/t · 🚚 pipeline: ${c.pipeline.reduce((s,p)=>s+p.qty,0)}<br>
+    ${c.tier===3&&AI.pricing?`🏷️ Price: ${Math.round(c.price*100)}%<br>`:''}
+    ${AI.imarl?`🧠 Safety factor z=${c.zArms[c.arm]}<br>`:''}
+    ${c.payables.length?`💳 Payables due: $${c.payables.reduce((s,p)=>s+p.amt,0).toFixed(0)}<br>`:''}
+    ⭐ Max-cash streak: ${c.streak}/5`;
+});
+cv.addEventListener('mouseleave',()=>tip.style.display='none');
+cv.addEventListener('click',e=>{
+  if(LM.state!=='running' || L.ai.orchestrate) return;   // CEO doesn't micro-manage
+  const r=cv.getBoundingClientRect();
+  const gx=Math.floor((e.clientX-r.left)/r.width*L.cols), gy=Math.floor((e.clientY-r.top)/r.height*L.rows);
+  const key=gx+','+gy, existing=grid[key];
+  if(existing && !existing.alive){ // rebuild dead node (costs network nothing extra — insurance payout abstraction)
+    const nc=makeCell(existing.tier,gx,gy); nc.cash=100;
+    cells[cells.indexOf(existing)]=nc; grid[key]=nc; return;
+  }
+  if(!existing){
+    // found new facility in the tier band the click landed in (Supplier..Market)
+    const t = L.spatial ? Math.min(4, Math.floor(gx/(L.cols/5))) : Math.min(4, Math.floor(gx/5));
+    const nc=makeCell(t,gx,gy); nc.cash=100;
+    cells.push(nc); grid[key]=nc;
+  }
+});
+
+function resize(){ cv.width=cv.clientWidth*devicePixelRatio; cv.height=cv.clientHeight*devicePixelRatio; draw(); }
+window.addEventListener('resize',resize);
+
+/* ------------------------- MAIN LOOP ------------------------- */
+let acc=0, last=performance.now();
+function loop(now){
+  const dt=(now-last)/1000; last=now;
+  if(running && LM.state==='running'){
+    acc+=dt*P.speed;
+    while(acc>=1 && LM.state==='running'){ step(); acc--; }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+buildLevel(0);
+showInterstitial();
+requestAnimationFrame(loop);
+setTimeout(resize,0);
+</script>
+</body>
+</html>
